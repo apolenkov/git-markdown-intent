@@ -1,8 +1,10 @@
-# Reporting a security issue
+# Сообщить об уязвимости
 
-Use [GitHub private vulnerability reporting](https://github.com/apolenkov/git-markdown-intent/security/advisories/new)
-for issues affecting the repository or its exercise. Identify the affected
-file or instruction and describe the behavior you observed.
+Если вы нашли уязвимость в репозитории или в упражнении, воспользуйтесь
+[приватной формой GitHub][report]. Укажите файл или шаг инструкции
+и опишите, что произошло.
 
-Keep reports private until the issue is resolved. Remove credentials and
-personal data from any examples you attach.
+До исправления не публикуйте подробности. Удалите секреты и личные данные
+из примеров, которые прикладываете к сообщению.
+
+[report]: https://github.com/apolenkov/git-markdown-intent/security/advisories/new
