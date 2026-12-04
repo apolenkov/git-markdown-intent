@@ -5,6 +5,8 @@
 Учебный проект к шагу «Markdown, Git, GitLab» курса «Анализ с ИИ-агентами»:
 https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html
 
+![Предел выгрузки в intent.md и сравнение двух версий требования в Git](docs/media/demo.gif)
+
 ## С чего начать
 
 - `main` — исходная точка упражнения: `intent.md` с проблемой, границами и задачей. Предела выгрузки в нём ещё нет.
