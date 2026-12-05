@@ -1,0 +1,21 @@
+# Keeps the pinned actions and the check's tooling current, one grouped PR a month each.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directory: /scripts
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+    groups:
+      tooling:
+        patterns: ['*']

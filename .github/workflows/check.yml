@@ -1,16 +1,20 @@
-# Keeps the course example honest: on every pull request, on main and once a week.
-# - example: main is still the starting point of the exercise, and example/limit-rows
-#   adds exactly the item README promises (scripts/check-example.ts, with its tests).
-# - links: every link in the Markdown files resolves, anchors included.
-# Learners' copies skip both jobs: after the lesson their main already has the limit.
+# Keeps the course example honest: on pull requests to main, after merge and daily.
+# - example: type check, the tests of the check, then the check itself
+#   (scripts/check-example.ts): main is still the starting point of the exercise,
+#   and example/limit-rows makes exactly the change README describes.
+# - links: links and anchors in the Markdown files. Pull requests and pushes check
+#   local files only, so an outside site being down does not block a merge;
+#   scheduled and manual runs check external addresses too.
+# Forks skip both jobs: after the lesson a learner's main already has the limit.
 name: check
 
 on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
   schedule:
-    - cron: '17 5 * * 1'
+    - cron: '17 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -22,9 +26,12 @@ concurrency:
 
 jobs:
   example:
-    if: github.repository == 'apolenkov/git-markdown-intent'
+    if: ${{ !github.event.repository.fork }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: scripts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,11 +41,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-      - run: node --test scripts/check-example.test.ts
-      - run: node scripts/check-example.ts
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run check
 
   links:
-    if: github.repository == 'apolenkov/git-markdown-intent'
+    if: ${{ !github.event.repository.fork }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -47,5 +56,7 @@ jobs:
           persist-credentials: false
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
-          args: --no-progress --include-fragments './**/*.md' '.github/*.md'
-          jobSummary: true
+          args: >-
+            --no-progress --include-fragments
+            ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && '--offline' || '' }}
+            './**/*.md' '.github/*.md'
