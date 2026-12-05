@@ -36,6 +36,8 @@ export interface Snapshot {
   start: string[];
   final: string[];
   commits: Commit[];
+  /** What Compare main...example shows: files changed since the merge base, intent.md there. */
+  compare: { files: string[]; base: string[] };
 }
 
 export interface Result {
@@ -45,31 +47,40 @@ export interface Result {
 
 export const LEARNER_COMMITS = 2;
 
-const ok = (name: string, problem?: string): Result => (problem ? { name, problem } : { name });
+const result = (name: string, problem?: string): Result => (problem ? { name, problem } : { name });
+const listed = (label: string, items: string[]): string | undefined => (items.length ? `${label}: ${items.join('; ')}` : undefined);
+
+/** README quotes the item in any quotes: "…", «…» or „…“. */
+export function quotes(text: string, item: string): boolean {
+  const escaped = item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`["«„“]${escaped}["»“”]`).test(text);
+}
 
 /** main: README shows both items, intent.md is the starting point. */
 export function checkStart(example: Example, { readme, start }: Snapshot): Result[] {
-  const missingItems = [example.draft, example.item].filter((item) => !readme.includes(item));
+  const items = [example.draft, example.item];
   const missingSections = example.sections.filter((title) => !sectionSpan(start, title));
-  const early = [example.draft, example.item].filter((item) => start.some((line) => line.includes(item)));
   return [
-    ok('README показывает черновой и итоговый пункты', missingItems.length ? `нет в README строки: ${missingItems.join('; ')}` : undefined),
-    ok(`main: в ${example.file} есть разделы ${example.sections.join(', ')}`, missingSections.length ? `нет разделов: ${missingSections.join(', ')}` : undefined),
-    ok(`main: в ${example.file} предела еще нет`, early.length ? `исходная точка уже содержит: ${early.join('; ')}` : undefined),
+    result('README показывает черновой и итоговый пункты',
+      listed('нет в README пункта в кавычках', items.filter((item) => !quotes(readme, item)))),
+    result(`main: в ${example.file} есть разделы ${example.sections.join(', ')}`, listed('нет разделов', missingSections)),
+    result(`main: в ${example.file} предела еще нет`,
+      listed('исходная точка уже содержит', items.filter((item) => start.some((line) => line.includes(item))))),
   ];
 }
 
 /** example: two learner commits, a draft in the section and then its fix. */
 export function checkCommits(example: Example, commits: Commit[]): Result[] {
   const [first, second] = commits;
-  const count = ok('пример: два коммита ученика', commits.length === LEARNER_COMMITS ? undefined : `найдено ${commits.length}`);
+  const count = result('пример: два коммита ученика', commits.length === LEARNER_COMMITS ? undefined : `найдено ${commits.length}`);
   if (!first || !second || commits.length !== LEARNER_COMMITS) return [count];
   const touched = [...new Set(commits.flatMap((commit) => commit.files))].filter((path) => path !== example.file);
   return [
     count,
-    ok(`коммиты ученика меняют только ${example.file}`, touched.length ? `лишние файлы: ${touched.join(', ')}` : undefined),
-    ok(`первый коммит добавляет черновой пункт в раздел "${example.section}"`, addedProblem(example, first.before, first.after, example.draft)),
-    ok('второй коммит заменяет черновой пункт на итоговый', fixProblem(example, first, second)),
+    result(`коммиты ученика меняют только ${example.file}`, touched.length ? `лишние файлы: ${touched.join(', ')}` : undefined),
+    result(`первый коммит добавляет черновой пункт в раздел "${example.section}"`,
+      addedProblem(example, first.before, first.after, example.draft)),
+    result('второй коммит заменяет черновой пункт на итоговый', fixProblem(example, first, second)),
   ];
 }
 
@@ -77,9 +88,16 @@ export function checkCommits(example: Example, commits: Commit[]): Result[] {
 export function checkResult(example: Example, { start, final }: Snapshot): Result {
   const name = `итог: ${example.file} из main плюс итоговый пункт в разделе "${example.section}"`;
   if (singleInsertion(start, final) === undefined) {
-    return ok(name, `${example.file} в примере расходится с main: влейте main в пример (CONTRIBUTING.md)`);
+    return result(name, `${example.file} в примере расходится с main: влейте main в пример (CONTRIBUTING.md)`);
   }
-  return ok(name, addedProblem(example, start, final, example.item));
+  return result(name, addedProblem(example, start, final, example.item));
+}
+
+/** Compare main...example, the link in README: only intent.md, only the final item. */
+export function checkCompare(example: Example, { compare, final }: Snapshot): Result {
+  const name = `сравнение main...${example.branch}: только итоговый пункт в ${example.file}`;
+  const extra = compare.files.filter((path) => path !== example.file);
+  return result(name, extra.length ? `лишние файлы: ${extra.join(', ')}` : addedProblem(example, compare.base, final, example.item));
 }
 
 function addedProblem(example: Example, before: string[], after: string[], item: string): string | undefined {
@@ -111,28 +129,31 @@ export function readSnapshot(dir: string, example: Example, ref: string, env = p
     throw new Error(`ветки ${ref} нет: выполните git fetch origin`);
   }
   const show = (rev: string): string[] => lines(git('show', `${rev}:${example.file}`));
-  const shas = git('log', '--no-merges', '--reverse', '--fixed-strings', `--author=${example.learnerEmail}`, '--format=%H %P', `HEAD..${ref}`)
-    .split('\n')
-    .filter(Boolean);
+  const changed = (from: string, to: string): string[] =>
+    git('diff', '--no-relative', '--name-only', from, to).split('\n').filter(Boolean);
+  const log = ['log', '--no-merges', '--reverse', '--fixed-strings', `--author=${example.learnerEmail}`, '--format=%H %P'];
+  const shas = git(...log, `HEAD..${ref}`).split('\n').filter(Boolean);
+  const base = git('merge-base', 'HEAD', ref).trim();
   return {
     readme: readFileSync(join(root, 'README.md'), 'utf8'),
     start: lines(readFileSync(join(root, example.file), 'utf8')),
     final: show(ref),
     commits: shas.map((line) => {
       const [sha = '', parent = ''] = line.split(' ');
-      return {
-        sha,
-        parent,
-        files: git('diff', '--no-relative', '--name-only', parent, sha).split('\n').filter(Boolean),
-        before: show(parent),
-        after: show(sha),
-      };
+      if (!parent) throw new Error(`коммит ученика ${sha} без родителя`);
+      return { sha, parent, files: changed(parent, sha), before: show(parent), after: show(sha) };
     }),
+    compare: { files: changed(base, ref), base: show(base) },
   };
 }
 
 export function checkExample(example: Example, snapshot: Snapshot): Result[] {
-  return [...checkStart(example, snapshot), ...checkCommits(example, snapshot.commits), checkResult(example, snapshot)];
+  return [
+    ...checkStart(example, snapshot),
+    ...checkCommits(example, snapshot.commits),
+    checkResult(example, snapshot),
+    checkCompare(example, snapshot),
+  ];
 }
 
 /** Splits text into lines; CRLF checkouts read the same as LF. */
@@ -172,9 +193,10 @@ if (import.meta.main) {
   const example = JSON.parse(readFileSync(new URL('example.json', import.meta.url), 'utf8')) as Example;
   let results: Result[];
   try {
-    results = checkExample(example, readSnapshot(process.cwd(), example, process.argv[2] ?? `origin/${example.branch}`));
+    const ref = process.argv[2] ?? `origin/${example.branch}`;
+    results = checkExample(example, readSnapshot(process.cwd(), example, ref));
   } catch (error) {
-    results = [ok('чтение репозитория', error instanceof Error ? error.message : String(error))];
+    results = [result('чтение репозитория', error instanceof Error ? error.message : String(error))];
   }
   for (const { name, problem } of results) console.log(problem === undefined ? `ok    ${name}` : `FAIL  ${name}: ${problem}`);
   process.exitCode = results.some((result) => result.problem !== undefined) ? 1 : 0;

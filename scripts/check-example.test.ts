@@ -2,17 +2,19 @@
 // repositories shaped like this one and read them the way CI does.
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, test } from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   checkCommits,
+  checkCompare,
   checkExample,
   checkResult,
   checkStart,
+  quotes,
   readSnapshot,
   singleInsertion,
   singleReplacement,
@@ -50,6 +52,7 @@ const lesson = (): Snapshot => ({
   start: START,
   final: DONE,
   commits: [commit('a', 'base', START, DRAFT), commit('b', 'a', DRAFT, DONE)],
+  compare: { files: [example.file], base: START },
 });
 
 describe('checks on line arrays', () => {
@@ -57,8 +60,11 @@ describe('checks on line arrays', () => {
     assert.equal(problems(checkExample(example, lesson())), '');
   });
 
-  test('README must show both items', () => {
+  test('README must quote both items, in any quotes', () => {
     assert.match(problems(checkStart(example, { ...lesson(), readme: 'Сверьте с примером.' })), /нет в README/);
+    assert.equal(quotes(`пункт „${example.item}“`, example.item), true);
+    assert.equal(quotes(`пункт "${example.draft} в месяц"`, example.draft), false);
+    assert.equal(quotes(`пункт ${example.draft}`, example.draft), false);
   });
 
   test('main must keep its sections and have no limit yet', () => {
@@ -92,6 +98,14 @@ describe('checks on line arrays', () => {
   test('the final intent.md is main plus the item', () => {
     const moved = START.map((line) => line.replace('PILOT-001', 'PILOT-002'));
     assert.match(checkResult(example, { ...lesson(), start: moved }).problem ?? '', /влейте main в пример/);
+  });
+
+  test('the compare view shows only the final item in intent.md', () => {
+    const stray = { ...lesson(), compare: { files: [example.file, 'notes.md'], base: START } };
+    assert.match(checkCompare(example, stray).problem ?? '', /лишние файлы: notes\.md/);
+    const moved = START.map((line) => line.replace('PILOT-001', 'PILOT-002'));
+    const picked = { ...lesson(), compare: { files: [example.file], base: moved } };
+    assert.match(checkCompare(example, picked).problem ?? '', /не сводится к одной новой строке/);
   });
 
   test('line helpers find one inserted or one replaced line', () => {
@@ -197,6 +211,40 @@ describe('checks on Git repositories', () => {
     r.git('switch', '--quiet', 'main');
     r.git('config', 'diff.relative', 'true');
     assert.match(run(join(r.dir, 'scripts')), /лишние файлы: notes\.md$/m);
+  });
+
+  test('a maintainer file or a cherry-picked fix on the example shows up in the compare view', () => {
+    const r = course();
+    r.git('switch', '--quiet', 'example/limit-rows');
+    r.save({ 'notes.md': 'note\n' }, 'maintainer notes');
+    r.git('switch', '--quiet', 'main');
+    assert.match(run(r.dir), /сравнение .*лишние файлы: notes\.md/);
+    const p = course();
+    p.git('switch', '--quiet', '--create', 'fix');
+    p.save({ 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) }, 'fix task id');
+    p.git('switch', '--quiet', 'main');
+    p.git('merge', '--quiet', '--squash', 'fix');
+    p.git('commit', '--quiet', '--message', 'fix task id (#7)');
+    p.git('switch', '--quiet', 'example/limit-rows');
+    p.git('cherry-pick', 'fix');
+    p.git('switch', '--quiet', 'main');
+    assert.match(run(p.dir), /^сравнение .*не сводится к одной новой строке$/m);
+  });
+
+  test('the command line lists every check and sets the exit code', () => {
+    const r = course();
+    const clone = repo();
+    rmSync(clone.dir, { recursive: true, force: true });
+    execFileSync('git', ['clone', '--quiet', pathToFileURL(r.dir).href, clone.dir], { env });
+    const cli = () => spawnSync(process.execPath, [fileURLToPath(new URL('check-example.ts', import.meta.url))],
+      { cwd: clone.dir, env, encoding: 'utf8' });
+    const passed = cli();
+    assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+    assert.equal(passed.stdout.split('\n').filter((line) => line.startsWith('ok ')).length, 9);
+    writeFileSync(join(clone.dir, 'README.md'), 'Сверьте с примером.\n');
+    const failed = cli();
+    assert.equal(failed.status, 1);
+    assert.match(failed.stdout, /^FAIL  README/m);
   });
 
   test('a missing example branch or a shallow clone fails with a hint', () => {
