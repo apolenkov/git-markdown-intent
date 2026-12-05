@@ -1,0 +1,70 @@
+# Keeps the course example honest: on pull requests to main, after merge, on pushes
+# to example/limit-rows and daily.
+# - example: type check, the tests of the check, then the check itself
+#   (scripts/check-example.ts): main is still the starting point of the exercise,
+#   and example/limit-rows makes exactly the change README describes.
+# - links: links and anchors in the Markdown files. Pull requests and pushes check
+#   local files only, so an outside site being down does not block a merge;
+#   scheduled and manual runs check external addresses too.
+# Forks skip both jobs: after the lesson a learner's main already has the limit.
+name: check
+
+on:
+  push:
+    # A push to the example runs only once that branch carries this file,
+    # that is, after main has been merged into it (CONTRIBUTING.md).
+    branches: [main, example/limit-rows]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  example:
+    if: ${{ !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: scripts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The check reads the history of example/limit-rows.
+          fetch-depth: 0
+          persist-credentials: false
+      # On a push to the example, check main against the pushed example.
+      - if: github.ref_name == 'example/limit-rows'
+        working-directory: .
+        run: git switch --quiet --detach origin/main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run check
+
+  links:
+    # A push to the example carries the example's old Markdown; links are checked on main.
+    if: ${{ !github.event.repository.fork && !(github.event_name == 'push' && github.ref_name == 'example/limit-rows') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: >-
+            --no-progress --include-fragments --max-retries 3 --retry-wait-time 5
+            ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && '--offline' || '' }}
+            './**/*.md' '.github/*.md' '.gitlab/**/*.md'
