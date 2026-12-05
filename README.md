@@ -9,7 +9,8 @@ https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html
 > **In English.** A worked example for a Russian-language course on requirements work with AI agents.
 > The learner adds one rule to `intent.md` on a branch, answers a review comment in the same merge
 > request and gets it merged. CI checks that `main` is still the starting point and that
-> `example/limit-rows` makes exactly the change described here. Design notes: [scripts/README.md](scripts/README.md).
+> `example/limit-rows` makes exactly the change described here. The GIF shows the rule being added and
+> the two versions compared in Git. Design notes: [scripts/README.md](scripts/README.md).
 
 ![Предел выгрузки в intent.md и сравнение двух версий требования в Git](docs/media/demo.gif)
 
@@ -33,6 +34,8 @@ https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html
 - В интерфейсе: **Compare** [`main...example/limit-rows`](https://github.com/apolenkov/git-markdown-intent/compare/main...example/limit-rows).
 - В терминале: `git fetch origin`, затем `git diff origin/main...origin/example/limit-rows -- intent.md`.
 
+В списке коммитов сравнения бывают merge-коммиты сопровождающего. В изменениях файлов их не видно.
+
 Ожидаемый итог: в разделе "Границы" появился пункт "Если строк больше 10 000, система предлагает сузить фильтр".
 
 ## Шаблон запроса
@@ -44,11 +47,12 @@ GitHub и GitLab подставляют шаблон в описание зап�
 ## Как проверяется пример
 
 Проверка нужна сопровождающим курса: README, `main` и ветка примера не должны разойтись.
-[CI](.github/workflows/check.yml) запускает ее на каждом PR в `main`, после слияния и раз в сутки:
+[CI](.github/workflows/check.yml) запускает ее на каждом PR в `main`, после слияния, при push в пример и раз в сутки:
 
 - в `main` есть разделы "Проблема", "Границы", "Задача", а предела выгрузки нет;
 - первый коммит ученика добавляет черновой пункт в "Границы", второй заменяет его итоговым, других файлов они не меняют;
 - `intent.md` в примере совпадает с `intent.md` из `main`, к которому добавлен итоговый пункт;
+- сравнение `main...example/limit-rows` показывает только этот пункт;
 - ссылки и якоря в Markdown открываются. Внешние адреса проверяются по расписанию, сбой чужого сайта не останавливает PR.
 
 Пункты, раздел и ветка записаны в [`scripts/example.json`](scripts/example.json), код лежит в
