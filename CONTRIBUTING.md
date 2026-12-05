@@ -15,8 +15,9 @@
 
 1. Откройте PR с правкой в `main`. CI сообщит, что пример расходится с `main`: так и должно быть.
 2. Слейте PR любым способом, в том числе squash.
-3. Сразу влейте `main` в `example/limit-rows` обычным `git merge`, отправьте ветку
-   и перезапустите check на `main` (Actions, Run workflow).
+3. Сразу влейте `main` в `example/limit-rows` обычным `git merge` и отправьте ветку:
+   CI проверит пример. Затем перезапустите check на `main` (Actions, Run workflow),
+   чтобы значок в README снова стал зеленым.
 
 Коммиты ученика проверка находит по адресу автора `example.invalid`, поэтому
 merge-коммиты сопровождающего ей не мешают. Историю `example/limit-rows` не

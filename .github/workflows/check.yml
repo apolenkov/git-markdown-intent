@@ -1,4 +1,5 @@
-# Keeps the course example honest: on pull requests to main, after merge and daily.
+# Keeps the course example honest: on pull requests to main, after merge, on pushes
+# to example/limit-rows and daily.
 # - example: type check, the tests of the check, then the check itself
 #   (scripts/check-example.ts): main is still the starting point of the exercise,
 #   and example/limit-rows makes exactly the change README describes.
@@ -10,7 +11,9 @@ name: check
 
 on:
   push:
-    branches: [main]
+    # A push to the example runs only once that branch carries this file,
+    # that is, after main has been merged into it (CONTRIBUTING.md).
+    branches: [main, example/limit-rows]
   pull_request:
     branches: [main]
   schedule:
@@ -38,6 +41,10 @@ jobs:
           # The check reads the history of example/limit-rows.
           fetch-depth: 0
           persist-credentials: false
+      # On a push to the example, check main against the pushed example.
+      - if: github.ref_name == 'example/limit-rows'
+        working-directory: .
+        run: git switch --quiet --detach origin/main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -47,7 +54,7 @@ jobs:
       - run: npm run check
 
   links:
-    if: ${{ !github.event.repository.fork }}
+    if: ${{ !github.event.repository.fork && github.ref_name != 'example/limit-rows' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
