@@ -1,5 +1,6 @@
 # git-markdown-intent
 
+[![check](https://github.com/apolenkov/git-markdown-intent/actions/workflows/check.yml/badge.svg)](https://github.com/apolenkov/git-markdown-intent/actions/workflows/check.yml)
 [![License: MIT](https://img.shields.io/github/license/apolenkov/git-markdown-intent)](LICENSE)
 
 Учебный проект к шагу «Markdown, Git, GitLab» курса «Анализ с ИИ-агентами»:
@@ -25,6 +26,26 @@ https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html
 
 Ожидаемый итог: в разделе «Границы» появился пункт «Если строк больше 10 000, система предлагает сузить фильтр».
 
+## Как проверяется пример
+
+[CI](.github/workflows/check.yml) сверяет README, `main` и ветку примера на каждом PR, на `main` и раз в неделю:
+
+- `main` остаётся исходной точкой: в `intent.md` есть разделы «Проблема», «Границы», «Задача», а предела выгрузки нет;
+- ветка примера начата от текущего `intent.md` и содержит два коммита ученика;
+- пример добавляет в `intent.md` одну строку: пункт из ожидаемого итога в разделе «Границы». Остальной текст не меняется;
+- ссылки в Markdown открываются, якоря тоже.
+
+Локально нужны Git и Node.js 26:
+
+```sh
+git fetch origin
+node --test scripts/check-example.test.ts  # тесты самой проверки на синтетических репозиториях
+node scripts/check-example.ts              # сверка этого репозитория
+```
+
+В вашей копии проверка не запускается: после урока предел уже есть в вашем `main`.
+
 ## Шаблон запроса
 
-Для GitLab скопируйте этот текст в описание MR из `.github/pull_request_template.md`.
+GitHub подставляет шаблон в описание PR сам. Для GitLab скопируйте в описание MR текст из
+[`.github/pull_request_template.md`](.github/pull_request_template.md).
