@@ -28,3 +28,19 @@ https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html
 ## Шаблон запроса
 
 Для GitLab скопируйте этот текст в описание MR из `.github/pull_request_template.md`.
+
+## Как сделан проект
+
+Курс "Анализ с ИИ-агентами" учит работать с требованиями вместе с ИИ-агентами. Этот репозиторий
+сделан так же.
+
+- Упражнение относится к уроку ["Markdown, Git, GitLab"](https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html).
+  Изменения в `main` автор курса вносит своими PR и сам их сливает:
+  [#1](https://github.com/apolenkov/git-markdown-intent/pull/1),
+  [#2](https://github.com/apolenkov/git-markdown-intent/pull/2),
+  [#3](https://github.com/apolenkov/git-markdown-intent/pull/3),
+  [#4](https://github.com/apolenkov/git-markdown-intent/pull/4).
+- Коммиты ученика в ветке `example/limit-rows` подписаны вымышленными именами с адресами
+  `example.invalid`. История примера повторяет путь ученика по уроку.
+- Часть текстов писал ИИ-агент Claude по задаче автора. Такие коммиты помечены строкой
+  `Co-Authored-By`. Ревью делает не автор изменения, правила описаны в [REVIEW.md](REVIEW.md).
