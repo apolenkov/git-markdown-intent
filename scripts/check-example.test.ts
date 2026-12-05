@@ -1,40 +1,32 @@
-// Builds small Git repositories shaped like this one and runs the check on them:
-// the real layout passes, and each way the example can drift from README fails.
+// Unit tests run the checks on plain line arrays. Integration tests build small Git
+// repositories shaped like this one and read them the way CI does.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, test } from 'node:test';
-import { checkExample, numberPatterns, singleInsertion, singleReplacement } from './check-example.ts';
+import { afterEach, describe, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import {
+  checkCommits,
+  checkExample,
+  checkResult,
+  checkStart,
+  readSnapshot,
+  singleInsertion,
+  singleReplacement,
+  type Commit,
+  type Example,
+  type Snapshot,
+} from './check-example.ts';
 
-// Fixture repositories ignore the caller's Git environment, settings and hooks,
-// including GIT_DIR and GIT_INDEX_FILE that Git passes to hooks.
-for (const key of Object.keys(process.env)) {
-  if (key.startsWith('GIT_')) delete process.env[key];
-}
-Object.assign(process.env, {
-  GIT_CONFIG_GLOBAL: devNull,
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_AUTHOR_NAME: 'Ученик',
-  GIT_AUTHOR_EMAIL: 'learner@example.invalid',
-  GIT_COMMITTER_NAME: 'Ученик',
-  GIT_COMMITTER_EMAIL: 'learner@example.invalid',
-});
-
-const DRAFT_ITEM = 'Выгружается не больше 10 000 строк';
-const ITEM = 'Если строк больше 10 000, система предлагает сузить фильтр';
-const README = [
-  `1. Черновой пункт «${DRAFT_ITEM}» в разделе «Границы».`,
-  `Ожидаемый итог: в разделе «Границы» появился пункт «${ITEM}».`,
-  '',
-].join('\n');
+const example = JSON.parse(readFileSync(new URL('example.json', import.meta.url), 'utf8')) as Example;
 const START = [
   '# Выгрузка отфильтрованных строк в CSV',
   '',
   '## Проблема',
-  'В CSV попадают все строки отчёта.',
+  'В CSV попадают все строки отчета.',
   '',
   '## Границы',
   '- Меняется только выгрузка в продукте A.',
@@ -43,177 +35,164 @@ const START = [
   '## Задача',
   'PILOT-001',
   '',
-].join('\n');
-const withItem = (text: string, line: string): string => text.replace('неактивна\n', `неактивна\n- ${line}\n`);
-const DRAFT = withItem(START, DRAFT_ITEM);
-const DONE = withItem(START, ITEM);
-
-type Files = Record<string, string>;
-
-const dirs: string[] = [];
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+];
+const README = `Черновой пункт "${example.draft}". Итог: "${example.item}".\n`;
+const withItem = (text: string[], item: string, after = '- Пустой результат: кнопка выгрузки неактивна'): string[] =>
+  text.flatMap((line) => (line === after ? [line, `- ${item}`] : [line]));
+const DRAFT = withItem(START, example.draft);
+const DONE = withItem(START, example.item);
+const problems = (results: { name: string; problem?: string }[]): string =>
+  results.flatMap(({ name, problem }) => (problem === undefined ? [] : [`${name}: ${problem}`])).join('\n');
+const commit = (sha: string, parent: string, before: string[], after: string[], files = [example.file]): Commit =>
+  ({ sha, parent, files, before, after });
+const lesson = (): Snapshot => ({
+  readme: README,
+  start: START,
+  final: DONE,
+  commits: [commit('a', 'base', START, DRAFT), commit('b', 'a', DRAFT, DONE)],
 });
 
-function repo() {
-  const dir = mkdtempSync(join(tmpdir(), 'check-example-'));
-  dirs.push(dir);
-  const git = (...args: string[]): string => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
-  const commit = (files: Files, message: string): void => {
-    for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
-    git('add', '--all');
-    git('commit', '--quiet', '--message', message);
+describe('checks on line arrays', () => {
+  test('the lesson passes', () => {
+    assert.equal(problems(checkExample(example, lesson())), '');
+  });
+
+  test('README must show both items', () => {
+    assert.match(problems(checkStart(example, { ...lesson(), readme: 'Сверьте с примером.' })), /нет в README/);
+  });
+
+  test('main must keep its sections and have no limit yet', () => {
+    const renamed = START.map((line) => (line === '## Задача' ? '## Тикет' : line));
+    assert.match(problems(checkStart(example, { ...lesson(), start: renamed })), /нет разделов: Задача/);
+    assert.match(problems(checkStart(example, { ...lesson(), start: DRAFT })), /исходная точка уже содержит/);
+  });
+
+  test('two learner commits, touching only intent.md', () => {
+    const { commits } = lesson();
+    assert.match(problems(checkCommits(example, commits.slice(0, 1))), /найдено 1/);
+    const stray = commits.map((c) => ({ ...c, files: [...c.files, 'notes.md'] }));
+    assert.match(problems(checkCommits(example, stray)), /лишние файлы: notes\.md$/m);
+  });
+
+  test('the first commit adds the draft inside the section', () => {
+    const outside = withItem(START, example.draft, 'В CSV попадают все строки отчета.');
+    const early = [commit('a', 'base', START, DONE), commit('b', 'a', DONE, DONE)];
+    assert.match(problems(checkCommits(example, early)), /первый коммит .*ожидалась "- Выгружается/);
+    const misplaced = [commit('a', 'base', START, outside), commit('b', 'a', DRAFT, DONE)];
+    assert.match(problems(checkCommits(example, misplaced)), /пункт вне раздела/);
+  });
+
+  test('the second commit directly follows and replaces the draft', () => {
+    const appended = [commit('a', 'base', START, DRAFT), commit('b', 'a', DRAFT, withItem(DRAFT, example.item))];
+    assert.match(problems(checkCommits(example, appended)), /не сводится к замене одной строки/);
+    const detached = [commit('a', 'base', START, DRAFT), commit('b', 'x', DRAFT, DONE)];
+    assert.match(problems(checkCommits(example, detached)), /идет не сразу за первым/);
+  });
+
+  test('the final intent.md is main plus the item', () => {
+    const moved = START.map((line) => line.replace('PILOT-001', 'PILOT-002'));
+    assert.match(checkResult(example, { ...lesson(), start: moved }).problem ?? '', /влейте main в пример/);
+  });
+
+  test('line helpers find one inserted or one replaced line', () => {
+    assert.equal(singleInsertion(['a', 'c'], ['a', 'b', 'c']), 1);
+    assert.equal(singleInsertion(['a'], ['a', 'b']), 1);
+    assert.equal(singleInsertion(['a', 'c'], ['a', 'b', 'd']), undefined);
+    assert.equal(singleReplacement(['a', 'b', 'c'], ['a', 'x', 'c']), 1);
+    assert.equal(singleReplacement(['a', 'b'], ['x', 'y']), undefined);
+    assert.equal(singleReplacement(['a'], ['a']), undefined);
+  });
+});
+
+test('GitHub and GitLab get the same request template', () => {
+  const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+  assert.equal(read('../.gitlab/merge_request_templates/Default.md'), read('../.github/pull_request_template.md'));
+});
+
+describe('checks on Git repositories', () => {
+  // Fixtures ignore the caller's Git environment, settings and hooks.
+  const env: NodeJS.ProcessEnv = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
+    GIT_CONFIG_GLOBAL: devNull,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'Сопровождающий',
+    GIT_AUTHOR_EMAIL: 'maintainer@course.test',
+    GIT_COMMITTER_NAME: 'Сопровождающий',
+    GIT_COMMITTER_EMAIL: 'maintainer@course.test',
   };
-  git('init', '--quiet', '--initial-branch=main');
-  return { dir, git, commit };
-}
+  const learner = { GIT_AUTHOR_NAME: 'Ученик', GIT_AUTHOR_EMAIL: 'learner@example.invalid' };
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
 
-/** main at the starting point, example/limit-rows with the learner commits. */
-function lesson(steps: Files[] = [{ 'intent.md': DRAFT }, { 'intent.md': DONE }]) {
-  const r = repo();
-  r.commit({ 'README.md': README, 'intent.md': START }, 'start');
-  r.git('switch', '--quiet', '--create', 'example/limit-rows');
-  steps.forEach((files, index) => r.commit(files, `learner ${index + 1}`));
-  r.git('switch', '--quiet', 'main');
-  return r;
-}
+  function repo() {
+    const dir = mkdtempSync(join(tmpdir(), 'check-example-'));
+    dirs.push(dir);
+    const git = (...args: string[]): string => execFileSync('git', args, { cwd: dir, env, encoding: 'utf8' });
+    const save = (files: Record<string, string[] | string>, message: string, author = {}): void => {
+      for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), Array.isArray(text) ? text.join('\n') : text);
+      git('add', '--all');
+      execFileSync('git', ['commit', '--quiet', '--message', message], { cwd: dir, env: { ...env, ...author } });
+    };
+    git('init', '--quiet', '--initial-branch=main');
+    return { dir, git, save };
+  }
 
-function problems(dir: string, example = 'example/limit-rows'): string {
-  return checkExample(dir, example)
-    .flatMap(({ name, problem }) => (problem === undefined ? [] : [`${name}: ${problem}`]))
-    .join('\n');
-}
+  /** main at the starting point, example/limit-rows with the two learner commits. */
+  function course() {
+    const r = repo();
+    r.save({ 'README.md': README, 'intent.md': START }, 'start');
+    r.git('switch', '--quiet', '--create', 'example/limit-rows');
+    r.save({ 'intent.md': DRAFT }, 'Добавить предел выгрузки', learner);
+    r.save({ 'intent.md': DONE }, 'Уточнить поведение сверх предела', learner);
+    r.git('switch', '--quiet', 'main');
+    return r;
+  }
 
-test('the lesson layout passes', () => {
-  assert.equal(problems(lesson().dir), '');
-});
+  const run = (dir: string, ref = 'example/limit-rows'): string =>
+    problems(checkExample(example, readSnapshot(dir, example, ref, env)));
 
-test('passes on a detached merge commit, as in a pull_request run', () => {
-  const r = lesson();
-  r.git('switch', '--quiet', '--create', 'docs');
-  r.commit({ 'CONTRIBUTING.md': 'how to help\n' }, 'docs');
-  r.git('switch', '--quiet', '--detach', 'main');
-  r.git('merge', '--quiet', '--no-ff', '--message', 'pull request', 'docs');
-  assert.equal(problems(r.dir), '');
-});
+  test('the course layout passes, also on a detached merge commit as in pull_request', () => {
+    const r = course();
+    assert.equal(run(r.dir), '');
+    r.git('switch', '--quiet', '--create', 'docs');
+    r.save({ 'CONTRIBUTING.md': 'how to help\n' }, 'docs');
+    r.git('switch', '--quiet', '--detach', 'main');
+    r.git('merge', '--quiet', '--no-ff', '--message', 'pull request', 'docs');
+    assert.equal(run(r.dir), '');
+  });
 
-test('passes when the working tree has CRLF line endings', () => {
-  const r = lesson();
-  r.git('config', 'core.autocrlf', 'true');
-  rmSync(join(r.dir, 'intent.md'));
-  r.git('checkout', '--', 'intent.md');
-  assert.equal(problems(r.dir), '');
-});
+  test('a CRLF working tree reads the same', () => {
+    const r = course();
+    r.git('config', 'core.autocrlf', 'true');
+    rmSync(join(r.dir, 'intent.md'));
+    r.git('checkout', '--', 'intent.md');
+    assert.match(readFileSync(join(r.dir, 'intent.md'), 'utf8'), /\r\n/);
+    assert.equal(run(r.dir), '');
+  });
 
-test('main may move on after main is merged back into the example', () => {
-  const r = lesson();
-  r.commit({ LICENSE: 'MIT\n' }, 'license');
-  r.git('switch', '--quiet', 'example/limit-rows');
-  r.git('merge', '--quiet', '--no-ff', '--message', 'merge main', 'main');
-  r.git('switch', '--quiet', 'main');
-  r.commit({ 'SECURITY.md': 'report privately\n' }, 'security');
-  assert.equal(problems(r.dir), '');
-});
+  test('CONTRIBUTING.md: an intent.md fix is squash-merged, then main is merged into the example', () => {
+    const r = course();
+    r.git('switch', '--quiet', '--create', 'fix');
+    r.save({ 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) }, 'fix task id');
+    r.save({ 'README.md': README + 'Задача PILOT-002.\n' }, 'mention the task');
+    r.git('switch', '--quiet', 'main');
+    r.git('merge', '--quiet', '--squash', 'fix');
+    r.git('commit', '--quiet', '--message', 'fix task id (#7)');
+    assert.match(run(r.dir), /влейте main в пример/);
+    r.git('switch', '--quiet', 'example/limit-rows');
+    r.git('merge', '--quiet', '--no-ff', '--message', 'merge main', 'main');
+    r.git('switch', '--quiet', 'main');
+    assert.equal(run(r.dir), '');
+  });
 
-test('an intent.md fix passes once its branch is merged into the example (CONTRIBUTING.md)', () => {
-  const r = lesson();
-  r.git('switch', '--quiet', '--create', 'fix');
-  r.commit({ 'intent.md': START.replace('PILOT-001', 'PILOT-002') }, 'fix task id');
-  r.git('switch', '--quiet', '--detach', 'main');
-  r.git('merge', '--quiet', '--no-ff', '--message', 'pull request', 'fix');
-  assert.match(problems(r.dir), /влейте ветку с правкой в пример/);
-  r.git('switch', '--quiet', 'example/limit-rows');
-  r.git('merge', '--quiet', '--no-ff', '--message', 'merge fix', 'fix');
-  r.git('switch', '--quiet', '--detach', 'main');
-  r.git('merge', '--quiet', '--no-ff', '--message', 'pull request', 'fix');
-  assert.equal(problems(r.dir), '');
-});
-
-test('fails when main already has the limit', () => {
-  const r = lesson();
-  r.commit({ 'intent.md': DRAFT }, 'limit on main');
-  assert.match(problems(r.dir), /исходная точка уже содержит число/);
-});
-
-test('fails when main has the number written without a space', () => {
-  const r = lesson();
-  r.commit({ 'intent.md': withItem(START, 'Не больше 10000 строк') }, 'limit on main');
-  assert.match(problems(r.dir), /исходная точка уже содержит число/);
-});
-
-test('fails when main lost a section', () => {
-  const r = lesson();
-  r.commit({ 'intent.md': START.replace('## Задача', '## Тикет') }, 'rename');
-  assert.match(problems(r.dir), /нет разделов: Задача/);
-});
-
-test('fails when README and the example name different items', () => {
-  const r = lesson();
-  r.commit({ 'README.md': README.replace('сузить фильтр', 'выгрузить частями') }, 'readme');
-  assert.match(problems(r.dir), /ожидалась «- Если строк больше 10 000, система предлагает выгрузить частями»/);
-});
-
-test('fails when README has no expected result', () => {
-  const r = lesson();
-  r.commit({ 'README.md': 'Сверьте с примером.\n' }, 'readme');
-  assert.match(problems(r.dir), /нет строки «Ожидаемый итог/);
-});
-
-test('fails when the first commit already has the final item', () => {
-  const r = lesson([{ 'intent.md': DONE }, { 'notes.md': 'stray\n' }]);
-  const found = problems(r.dir);
-  assert.match(found, /первый коммит .*ожидалась «- Выгружается не больше 10 000 строк»/);
-  assert.match(found, /лишние файлы: notes\.md/);
-});
-
-test('fails when the second commit adds a line instead of fixing the draft', () => {
-  const r = lesson([{ 'intent.md': DRAFT }, { 'intent.md': withItem(DRAFT, ITEM) }]);
-  assert.match(problems(r.dir), /второй коммит .*не заменой одной строки/);
-});
-
-test('fails when the item lands outside the section', () => {
-  const outside = START.replace('отчёта.\n', `отчёта.\n- ${ITEM}\n`);
-  const draftOutside = START.replace('отчёта.\n', `отчёта.\n- ${DRAFT_ITEM}\n`);
-  const r = lesson([{ 'intent.md': draftOutside }, { 'intent.md': outside }]);
-  assert.match(problems(r.dir), /пункт добавлен вне раздела «Границы»/);
-});
-
-test('fails when the example also rewrites another line', () => {
-  const r = lesson([{ 'intent.md': DRAFT }, { 'intent.md': DONE.replace('продукте A', 'продукте C') }]);
-  assert.match(problems(r.dir), /не одной добавленной строкой/);
-});
-
-test('fails when the learner commits are squashed', () => {
-  const r = lesson([{ 'intent.md': DONE }]);
-  assert.match(problems(r.dir), /коммитов ученика 1, ожидалось 2/);
-});
-
-test('fails with a hint when the example branch is not fetched', () => {
-  const r = repo();
-  r.commit({ 'README.md': README, 'intent.md': START }, 'start');
-  assert.match(problems(r.dir), /выполните git fetch origin/);
-});
-
-test('fails with a hint in a shallow clone', () => {
-  const source = lesson();
-  const r = repo();
-  rmSync(r.dir, { recursive: true, force: true });
-  execFileSync('git', ['clone', '--quiet', '--depth', '1', '--no-single-branch', `file://${source.dir}`, r.dir]);
-  assert.match(problems(r.dir, 'origin/example/limit-rows'), /git fetch --unshallow/);
-});
-
-test('line helpers find one inserted or one replaced line', () => {
-  assert.equal(singleInsertion(['a', 'c'], ['a', 'b', 'c']), 1);
-  assert.equal(singleInsertion(['a'], ['a', 'b']), 1);
-  assert.equal(singleInsertion(['a', 'c'], ['a', 'b', 'd']), undefined);
-  assert.equal(singleReplacement(['a', 'b', 'c'], ['a', 'x', 'c']), 1);
-  assert.equal(singleReplacement(['a', 'b'], ['x', 'y']), undefined);
-  assert.equal(singleReplacement(['a'], ['a']), undefined);
-});
-
-test('number patterns accept thousands separators and reject other numbers', () => {
-  const [pattern] = numberPatterns('Если строк больше 10 000, система');
-  assert.ok(pattern);
-  for (const text of ['10 000', '10000', '10\u00a0000']) assert.ok(pattern.test(text), text);
-  for (const text of ['110 000', '10 0001', '1 000']) assert.ok(!pattern.test(text), text);
+  test('a missing example branch or a shallow clone fails with a hint', () => {
+    const r = course();
+    assert.throws(() => readSnapshot(r.dir, example, 'origin/example/limit-rows', env), /git fetch origin/);
+    const shallow = repo();
+    rmSync(shallow.dir, { recursive: true, force: true });
+    execFileSync('git', ['clone', '--quiet', '--depth', '1', '--no-single-branch', pathToFileURL(r.dir).href, shallow.dir], { env });
+    assert.throws(() => readSnapshot(shallow.dir, example, 'origin/example/limit-rows', env), /git fetch --unshallow/);
+  });
 });

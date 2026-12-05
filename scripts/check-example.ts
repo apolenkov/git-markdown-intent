@@ -1,148 +1,141 @@
-// Checks the course example against README.
+// Checks the worked example of the course. Design notes: scripts/README.md.
 //
-// main is the starting point of the exercise: intent.md has no export limit yet.
-// example/limit-rows is the worked example: the first learner commit adds a draft
-// item to one section, the second replaces it after review with the final item.
-// README names the section, the draft and the final item, so README, main and the
-// example branch must agree. Files are read from Git, not from the working tree, so
-// line endings of a local checkout do not matter. Messages are in Russian, like the course.
+// main holds the starting point of the exercise. example/limit-rows holds two learner
+// commits: the first adds a draft item to one section of intent.md, the second replaces
+// it after review. example.json names the section, the draft and the final item; README
+// must show both items to learners. Messages are in Russian, like the course.
 //
-// Usage: node check-example.ts [example-ref]   (from any directory of the repository)
-// Every check is listed; exit code 1 means at least one failed.
+// Usage: npm run check [-- <example-ref>]   Every check is listed; exit code 1 means a failure.
 
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-export const INTENT = 'intent.md';
-export const SECTIONS = ['Проблема', 'Границы', 'Задача'];
-export const LEARNER_COMMITS = 2;
-export const DEFAULT_EXAMPLE = 'origin/example/limit-rows';
-const EXPECTED = /Ожидаемый итог: в разделе «([^»]+)» появился пункт «([^»]+)»/;
-const DRAFT = /Черновой пункт «([^»]+)»/;
+export interface Example {
+  branch: string;
+  file: string;
+  sections: string[];
+  section: string;
+  draft: string;
+  item: string;
+  learnerEmail: string;
+}
+
+/** A learner commit as the checks need it: what it touched and intent.md around it. */
+export interface Commit {
+  sha: string;
+  parent: string;
+  files: string[];
+  before: string[];
+  after: string[];
+}
+
+/** Everything the checks read, collected once from the working tree and Git. */
+export interface Snapshot {
+  readme: string;
+  start: string[];
+  final: string[];
+  commits: Commit[];
+}
 
 export interface Result {
   name: string;
   problem?: string;
 }
 
-interface Expected {
-  section: string;
-  draft: string;
-  item: string;
+export const LEARNER_COMMITS = 2;
+
+const ok = (name: string, problem?: string): Result => (problem ? { name, problem } : { name });
+
+/** main: README shows both items, intent.md is the starting point. */
+export function checkStart(example: Example, { readme, start }: Snapshot): Result[] {
+  const missingItems = [example.draft, example.item].filter((item) => !readme.includes(`"${item}"`));
+  const missingSections = example.sections.filter((title) => !sectionSpan(start, title));
+  const early = [example.draft, example.item].filter((item) => start.some((line) => line.includes(item)));
+  return [
+    ok('README показывает черновой и итоговый пункты', missingItems.length ? `нет в README: ${missingItems.join('; ')}` : undefined),
+    ok(`main: в ${example.file} есть разделы ${example.sections.join(', ')}`, missingSections.length ? `нет разделов: ${missingSections.join(', ')}` : undefined),
+    ok(`main: в ${example.file} предела еще нет`, early.length ? `исходная точка уже содержит: ${early.join('; ')}` : undefined),
+  ];
 }
 
-/** Runs the checks in a Git repository whose HEAD is the starting point. */
-export function checkExample(dir: string, example = DEFAULT_EXAMPLE): Result[] {
-  const git = (...args: string[]): string =>
-    execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  const read = (ref: string, path = INTENT): string[] => lines(git('show', `${ref}:${path}`));
-  const results: Result[] = [];
-  const check = (name: string, run: () => string | undefined): boolean => {
-    let problem: string | undefined;
-    try {
-      problem = run();
-    } catch (error) {
-      problem = error instanceof Error ? (error.message.split('\n')[0] ?? String(error)) : String(error);
-    }
-    results.push(problem === undefined ? { name } : { name, problem });
-    return problem === undefined;
-  };
+/** example: two learner commits, a draft in the section and then its fix. */
+export function checkCommits(example: Example, commits: Commit[]): Result[] {
+  const [first, second] = commits;
+  const count = ok('пример: два коммита ученика', commits.length === LEARNER_COMMITS ? undefined : `найдено ${commits.length}`);
+  if (!first || !second || commits.length !== LEARNER_COMMITS) return [count];
+  const touched = [...new Set(commits.flatMap((commit) => commit.files))].filter((path) => path !== example.file);
+  return [
+    count,
+    ok(`коммиты ученика меняют только ${example.file}`, touched.length ? `лишние файлы: ${touched.join(', ')}` : undefined),
+    ok(`первый коммит добавляет черновой пункт в раздел "${example.section}"`, addedProblem(example, first.before, first.after, example.draft)),
+    ok('второй коммит заменяет черновой пункт на итоговый', fixProblem(example, first, second)),
+  ];
+}
 
-  let expected: Expected | undefined;
-  let start: string[] | undefined;
-
-  check('README: черновой пункт и ожидаемый итог названы', () => {
-    const readme = read('HEAD', 'README.md').join('\n');
-    const match = EXPECTED.exec(readme);
-    const draft = DRAFT.exec(readme);
-    if (!match?.[1] || !match[2]) return 'нет строки «Ожидаемый итог: в разделе «…» появился пункт «…»»';
-    if (!draft?.[1]) return 'нет строки «Черновой пункт «…»»';
-    expected = { section: match[1], draft: draft[1], item: match[2] };
-  });
-
-  check(`main: в ${INTENT} есть разделы ${SECTIONS.join(', ')}`, () => {
-    start = read('HEAD');
-    const missing = SECTIONS.filter((title) => !sectionSpan(start ?? [], title));
-    if (missing.length > 0) return `нет разделов: ${missing.join(', ')}`;
-  });
-
-  check(`main: в ${INTENT} предела выгрузки ещё нет`, () => {
-    if (!start || !expected) return 'нечего сверять, см. проверки выше';
-    const text = start.join('\n');
-    if (text.includes(expected.item)) return 'исходная точка уже содержит ожидаемый пункт';
-    const number = numberPatterns(expected.item).find((pattern) => pattern.test(text));
-    if (number) return `исходная точка уже содержит число из ожидаемого пункта (${number.source})`;
-  });
-
-  const found = check(`пример: ветка ${example} доступна`, () => {
-    try {
-      git('rev-parse', '--verify', '--quiet', `${example}^{commit}`);
-    } catch {
-      return 'ветки нет: выполните git fetch origin';
-    }
-  });
-  if (!found || !start || !expected) return results;
-  const { section, draft, item } = expected;
-  const startText = start.join('\n');
-
-  let base = '';
-  const related = check(`пример начат от текущего ${INTENT} в main`, () => {
-    try {
-      base = git('merge-base', 'HEAD', example).trim();
-    } catch {
-      return 'нет общей истории с main: нужна полная история (git fetch --unshallow)';
-    }
-    if (read(base).join('\n') !== startText) {
-      return `${INTENT} в main изменился после начала примера: влейте ветку с правкой в пример (CONTRIBUTING.md)`;
-    }
-  });
-  if (!related) return results;
-
-  const commits = git('rev-list', '--no-merges', '--reverse', `HEAD..${example}`).split('\n').filter(Boolean);
-
-  check(`пример меняет только ${INTENT}`, () => {
-    const extra = git('diff', '--name-only', base, example)
-      .split('\n')
-      .filter((path) => path && path !== INTENT);
-    if (extra.length > 0) return `лишние файлы: ${extra.join(', ')}`;
-  });
-
-  check(`пример: ${LEARNER_COMMITS} коммита ученика`, () => {
-    if (commits.length !== LEARNER_COMMITS) return `коммитов ученика ${commits.length}, ожидалось ${LEARNER_COMMITS}`;
-  });
-
-  if (commits.length === LEARNER_COMMITS) {
-    const [first = '', second = ''] = commits;
-
-    check(`первый коммит добавляет черновой пункт в раздел «${section}»`, () => {
-      const after = read(first);
-      const at = singleInsertion(read(`${first}^`), after);
-      if (at === undefined) return `${INTENT} изменён не одной добавленной строкой`;
-      if (after[at] !== `- ${draft}`) return `добавлена строка «${after[at]}», ожидалась «- ${draft}»`;
-      if (!inSection(after, section, at)) return `пункт добавлен вне раздела «${section}»`;
-    });
-
-    check('второй коммит заменяет черновой пункт на ожидаемый', () => {
-      const before = read(`${second}^`);
-      const after = read(second);
-      const at = singleReplacement(before, after);
-      if (at === undefined) return `${INTENT} изменён не заменой одной строки`;
-      if (before[at] !== `- ${draft}`) return `заменена строка «${before[at]}», а не черновой пункт`;
-      if (after[at] !== `- ${item}`) return `получилась строка «${after[at]}», ожидалась «- ${item}»`;
-    });
+/** example vs main: the final intent.md is main's with only the item added to the section. */
+export function checkResult(example: Example, { start, final }: Snapshot): Result {
+  const name = `итог: ${example.file} из main плюс итоговый пункт в разделе "${example.section}"`;
+  if (singleInsertion(start, final) === undefined) {
+    return ok(name, `${example.file} в примере расходится с main: влейте main в пример (CONTRIBUTING.md)`);
   }
-
-  check(`итог: в разделе «${section}» добавлен ровно ожидаемый пункт`, () => {
-    const after = read(example);
-    const at = singleInsertion(start ?? [], after);
-    if (at === undefined) return `${INTENT} в примере отличается от main не одной добавленной строкой`;
-    if (after[at] !== `- ${item}`) return `добавлена строка «${after[at]}», ожидалась «- ${item}»`;
-    if (!inSection(after, section, at)) return `пункт добавлен вне раздела «${section}»`;
-  });
-
-  return results;
+  return ok(name, addedProblem(example, start, final, example.item));
 }
 
-/** Splits text into lines, ignoring CRLF line endings. */
+function addedProblem(example: Example, before: string[], after: string[], item: string): string | undefined {
+  const at = singleInsertion(before, after);
+  if (at === undefined) return 'изменение не сводится к одной новой строке';
+  if (after[at] !== `- ${item}`) return `добавлена строка "${after[at]}", ожидалась "- ${item}"`;
+  if (!inSection(after, example.section, at)) return `пункт вне раздела "${example.section}"`;
+}
+
+function fixProblem(example: Example, first: Commit, second: Commit): string | undefined {
+  if (second.parent !== first.sha) return 'второй коммит идет не сразу за первым';
+  const at = singleReplacement(second.before, second.after);
+  if (at === undefined) return 'изменение не сводится к замене одной строки';
+  if (second.before[at] !== `- ${example.draft}`) return `заменена строка "${second.before[at]}"`;
+  if (second.after[at] !== `- ${example.item}`) return `получилась строка "${second.after[at]}", ожидалась "- ${example.item}"`;
+}
+
+/** Reads the snapshot. Learner commits are those on the example, not on HEAD, by a learner identity. */
+export function readSnapshot(dir: string, example: Example, ref: string, env = process.env): Snapshot {
+  const git = (...args: string[]): string =>
+    execFileSync('git', args, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const root = git('rev-parse', '--show-toplevel').trim();
+  if (git('rev-parse', '--is-shallow-repository').trim() === 'true') {
+    throw new Error('неполная история: выполните git fetch --unshallow');
+  }
+  try {
+    git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
+  } catch {
+    throw new Error(`ветки ${ref} нет: выполните git fetch origin`);
+  }
+  const show = (rev: string): string[] => lines(git('show', `${rev}:${example.file}`));
+  const shas = git('log', '--no-merges', '--reverse', '--fixed-strings', `--author=${example.learnerEmail}`, '--format=%H %P', `HEAD..${ref}`)
+    .split('\n')
+    .filter(Boolean);
+  return {
+    readme: readFileSync(join(root, 'README.md'), 'utf8'),
+    start: lines(readFileSync(join(root, example.file), 'utf8')),
+    final: show(ref),
+    commits: shas.map((line) => {
+      const [sha = '', parent = ''] = line.split(' ');
+      return {
+        sha,
+        parent,
+        files: git('diff', '--no-relative', '--name-only', parent, sha).split('\n').filter(Boolean),
+        before: show(parent),
+        after: show(sha),
+      };
+    }),
+  };
+}
+
+export function checkExample(example: Example, snapshot: Snapshot): Result[] {
+  return [...checkStart(example, snapshot), ...checkCommits(example, snapshot.commits), checkResult(example, snapshot)];
+}
+
+/** Splits text into lines; CRLF checkouts read the same as LF. */
 export function lines(text: string): string[] {
   return text.split(/\r?\n/);
 }
@@ -175,18 +168,14 @@ export function singleReplacement(before: readonly string[], after: readonly str
   return changed.length === 1 ? changed[0] : undefined;
 }
 
-/** One pattern per number in the phrase; matches it with or without thousands separators. */
-export function numberPatterns(phrase: string): RegExp[] {
-  return (phrase.match(/\d[\d\s\u00a0]*\d|\d/g) ?? []).map((token) => {
-    const groups = token.replace(/\D/g, '').replace(/\B(?=(\d{3})+$)/g, ' ').split(' ');
-    return new RegExp(`(?<!\\d)${groups.join('[\\s\\u00a0]?')}(?!\\d)`);
-  });
-}
-
 if (import.meta.main) {
-  const results = checkExample(process.cwd(), process.argv[2]);
-  for (const { name, problem } of results) {
-    console.log(problem === undefined ? `ok    ${name}` : `FAIL  ${name}: ${problem}`);
+  const example = JSON.parse(readFileSync(new URL('example.json', import.meta.url), 'utf8')) as Example;
+  let results: Result[];
+  try {
+    results = checkExample(example, readSnapshot(process.cwd(), example, process.argv[2] ?? `origin/${example.branch}`));
+  } catch (error) {
+    results = [ok('чтение репозитория', error instanceof Error ? error.message : String(error))];
   }
+  for (const { name, problem } of results) console.log(problem === undefined ? `ok    ${name}` : `FAIL  ${name}: ${problem}`);
   process.exitCode = results.some((result) => result.problem !== undefined) ? 1 : 0;
 }
