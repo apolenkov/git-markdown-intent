@@ -49,11 +49,11 @@ const ok = (name: string, problem?: string): Result => (problem ? { name, proble
 
 /** main: README shows both items, intent.md is the starting point. */
 export function checkStart(example: Example, { readme, start }: Snapshot): Result[] {
-  const missingItems = [example.draft, example.item].filter((item) => !readme.includes(`"${item}"`));
+  const missingItems = [example.draft, example.item].filter((item) => !readme.includes(item));
   const missingSections = example.sections.filter((title) => !sectionSpan(start, title));
   const early = [example.draft, example.item].filter((item) => start.some((line) => line.includes(item)));
   return [
-    ok('README показывает черновой и итоговый пункты', missingItems.length ? `нет в README: ${missingItems.join('; ')}` : undefined),
+    ok('README показывает черновой и итоговый пункты', missingItems.length ? `нет в README строки: ${missingItems.join('; ')}` : undefined),
     ok(`main: в ${example.file} есть разделы ${example.sections.join(', ')}`, missingSections.length ? `нет разделов: ${missingSections.join(', ')}` : undefined),
     ok(`main: в ${example.file} предела еще нет`, early.length ? `исходная точка уже содержит: ${early.join('; ')}` : undefined),
   ];

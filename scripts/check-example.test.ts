@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, test } from 'node:test';
@@ -36,7 +36,7 @@ const START = [
   'PILOT-001',
   '',
 ];
-const README = `Черновой пункт "${example.draft}". Итог: "${example.item}".\n`;
+const README = `Черновой пункт «${example.draft}». Итог: "${example.item}".\n`;
 const withItem = (text: string[], item: string, after = '- Пустой результат: кнопка выгрузки неактивна'): string[] =>
   text.flatMap((line) => (line === after ? [line, `- ${item}`] : [line]));
 const DRAFT = withItem(START, example.draft);
@@ -185,6 +185,18 @@ describe('checks on Git repositories', () => {
     r.git('merge', '--quiet', '--no-ff', '--message', 'merge main', 'main');
     r.git('switch', '--quiet', 'main');
     assert.equal(run(r.dir), '');
+  });
+
+  test('a run from a subdirectory with diff.relative still sees files in the root', () => {
+    const r = repo();
+    mkdirSync(join(r.dir, 'scripts'));
+    r.save({ 'README.md': README, 'intent.md': START, 'scripts/keep': '' }, 'start');
+    r.git('switch', '--quiet', '--create', 'example/limit-rows');
+    r.save({ 'intent.md': DRAFT, 'notes.md': 'note\n' }, 'Добавить предел выгрузки', learner);
+    r.save({ 'intent.md': DONE }, 'Уточнить поведение сверх предела', learner);
+    r.git('switch', '--quiet', 'main');
+    r.git('config', 'diff.relative', 'true');
+    assert.match(run(join(r.dir, 'scripts')), /лишние файлы: notes\.md$/m);
   });
 
   test('a missing example branch or a shallow clone fails with a hint', () => {

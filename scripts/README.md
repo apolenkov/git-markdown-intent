@@ -25,8 +25,8 @@ example     o------o-----------o----------------------->  intent.md: main + fina
 
 ## Design decisions
 
-- **Data, not prose.** README must quote the items from `example.json`, so rewording README
-  does not break CI, while changing an item in one place does.
+- **Data, not prose.** README must contain the item texts from `example.json`, in any quotes, so
+  rewording README around them does not break CI, while changing an item in one place does.
 - **Merge-strategy independent.** The final file is compared with `main` directly, not with a merge
   base, and learner commits are found by their author address `@example.invalid`. Squash-merged fixes
   on `main` and maintainer merge commits on the example do not change the result.
