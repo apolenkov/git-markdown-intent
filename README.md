@@ -6,6 +6,12 @@
 Учебный проект к шагу «Markdown, Git, GitLab» курса «Анализ с ИИ-агентами»:
 https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html
 
+> **In English.** A worked example for a Russian-language course on requirements work with AI agents.
+> The learner adds one rule to `intent.md` on a branch, answers a review comment in the same merge
+> request and gets it merged. CI keeps the example honest: a typed and tested TypeScript check confirms
+> that `main` is the starting point and that `example/limit-rows` makes exactly the change this README
+> describes.
+
 ![Предел выгрузки в intent.md и сравнение двух версий требования в Git](docs/media/demo.gif)
 
 ## С чего начать
@@ -21,31 +27,39 @@ https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html
 
 Ветка `example/limit-rows` — разобранный пример: два коммита ученика, как в уроке.
 
-- В интерфейсе: **Compare** `main...example/limit-rows`.
+1. «Добавить предел выгрузки». Черновой пункт «Выгружается не больше 10 000 строк» в разделе «Границы».
+2. Ревьюер спрашивает, что увидит пользователь, если строк больше. Коммит «Уточнить поведение сверх предела»
+   заменяет черновой пункт на итоговый.
+
+- В интерфейсе: **Compare** [`main...example/limit-rows`](https://github.com/apolenkov/git-markdown-intent/compare/main...example/limit-rows).
 - В терминале: `git fetch origin`, затем `git diff origin/main...origin/example/limit-rows -- intent.md`.
 
 Ожидаемый итог: в разделе «Границы» появился пункт «Если строк больше 10 000, система предлагает сузить фильтр».
-
-## Как проверяется пример
-
-[CI](.github/workflows/check.yml) сверяет README, `main` и ветку примера на каждом PR, на `main` и раз в неделю:
-
-- `main` остаётся исходной точкой: в `intent.md` есть разделы «Проблема», «Границы», «Задача», а предела выгрузки нет;
-- ветка примера начата от текущего `intent.md` и содержит два коммита ученика;
-- пример добавляет в `intent.md` одну строку: пункт из ожидаемого итога в разделе «Границы». Остальной текст не меняется;
-- ссылки в Markdown открываются, якоря тоже.
-
-Локально нужны Git и Node.js 26:
-
-```sh
-git fetch origin
-node --test scripts/check-example.test.ts  # тесты самой проверки на синтетических репозиториях
-node scripts/check-example.ts              # сверка этого репозитория
-```
-
-В вашей копии проверка не запускается: после урока предел уже есть в вашем `main`.
 
 ## Шаблон запроса
 
 GitHub подставляет шаблон в описание PR сам. Для GitLab скопируйте в описание MR текст из
 [`.github/pull_request_template.md`](.github/pull_request_template.md).
+
+## Как проверяется пример
+
+Проверка нужна сопровождающим курса: README, `main` и ветка примера не должны разойтись.
+[CI](.github/workflows/check.yml) запускает её на каждом PR в `main`, после слияния и раз в сутки:
+
+- `main` остаётся исходной точкой: в `intent.md` есть разделы «Проблема», «Границы», «Задача», а предела выгрузки нет;
+- ветка примера начата от текущего `intent.md` и меняет только его;
+- первый коммит ученика добавляет черновой пункт в «Границы», второй заменяет его на пункт из ожидаемого итога;
+- ссылки и якоря в Markdown открываются. Внешние адреса проверяются по расписанию, чтобы сбой чужого сайта
+  не останавливал PR.
+
+Код проверки — [`scripts/check-example.ts`](scripts/check-example.ts), рядом тесты на синтетических
+Git-репозиториях. Локально нужны Git и Node.js 26:
+
+```sh
+cd scripts
+npm ci
+npm run typecheck && npm test && npm run check
+```
+
+В форке CI не запускается. После урока предел есть и в `main` ученика, поэтому `npm run check` там
+закономерно покажет ошибку.
