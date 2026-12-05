@@ -52,7 +52,7 @@ const lesson = (): Snapshot => ({
   start: START,
   final: DONE,
   commits: [commit('a', 'base', START, DRAFT), commit('b', 'a', DRAFT, DONE)],
-  compare: { files: [example.file], base: START },
+  compare: { files: [example.file], summary: '', base: START },
 });
 
 describe('checks on line arrays', () => {
@@ -65,6 +65,7 @@ describe('checks on line arrays', () => {
     assert.equal(quotes(`пункт „${example.item}“`, example.item), true);
     assert.equal(quotes(`пункт "${example.draft} в месяц"`, example.draft), false);
     assert.equal(quotes(`пункт ${example.draft}`, example.draft), false);
+    assert.equal(quotes(`пункт «${example.draft}”`, example.draft), false);
   });
 
   test('main must keep its sections and have no limit yet', () => {
@@ -101,10 +102,12 @@ describe('checks on line arrays', () => {
   });
 
   test('the compare view shows only the final item in intent.md', () => {
-    const stray = { ...lesson(), compare: { files: [example.file, 'notes.md'], base: START } };
+    const stray = { ...lesson(), compare: { files: [example.file, 'notes.md'], summary: '', base: START } };
     assert.match(checkCompare(example, stray).problem ?? '', /лишние файлы: notes\.md/);
+    const mode = { ...lesson(), compare: { files: [example.file], summary: 'mode change 100644 => 100755 intent.md', base: START } };
+    assert.match(checkCompare(example, mode).problem ?? '', /Git покажет еще: mode change/);
     const moved = START.map((line) => line.replace('PILOT-001', 'PILOT-002'));
-    const picked = { ...lesson(), compare: { files: [example.file], base: moved } };
+    const picked = { ...lesson(), compare: { files: [example.file], summary: '', base: moved } };
     assert.match(checkCompare(example, picked).problem ?? '', /не сводится к одной новой строке/);
   });
 
@@ -229,6 +232,14 @@ describe('checks on Git repositories', () => {
     p.git('cherry-pick', 'fix');
     p.git('switch', '--quiet', 'main');
     assert.match(run(p.dir), /^сравнение .*не сводится к одной новой строке$/m);
+  });
+
+  test('committed CRLF line endings in the example show up as a change', () => {
+    const r = course();
+    r.git('switch', '--quiet', 'example/limit-rows');
+    r.save({ 'intent.md': DONE.join('\r\n') }, 'CRLF');
+    r.git('switch', '--quiet', 'main');
+    assert.match(run(r.dir), /^сравнение .*не сводится к одной новой строке$/m);
   });
 
   test('the command line lists every check and sets the exit code', () => {

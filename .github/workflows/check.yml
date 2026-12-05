@@ -54,7 +54,8 @@ jobs:
       - run: npm run check
 
   links:
-    if: ${{ !github.event.repository.fork && github.ref_name != 'example/limit-rows' }}
+    # A push to the example carries the example's old Markdown; links are checked on main.
+    if: ${{ !github.event.repository.fork && !(github.event_name == 'push' && github.ref_name == 'example/limit-rows') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

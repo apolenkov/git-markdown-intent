@@ -26,7 +26,7 @@ example     o------o-----------o----------------------->  intent.md: main + fina
 
 ## Design decisions
 
-- **Data, not prose.** README must quote each item from `example.json` whole, in "…", «…» or „…“,
+- **Data, not prose.** README must quote each item from `example.json` whole, in a matching pair of quotes,
   so rewording README around them does not break CI, while changing an item in one place does.
 - **Merge-strategy independent.** Learner commits are found by their author address
   `@example.invalid`, not by position. The final file is checked twice: against the current `main`,
@@ -38,8 +38,9 @@ example     o------o-----------o----------------------->  intent.md: main + fina
   Integration tests build real repositories: a detached merge HEAD as in `pull_request`, a CRLF
   checkout, a squash-merged fix, a cherry-picked fix, a missing branch, a shallow clone, and the
   command line with its exit code.
-- **Working tree on `main`.** A local run sees uncommitted edits; lines split on `\r?\n`, so CRLF
-  checkouts read the same.
+- **Working tree on `main`.** A local run sees uncommitted edits. Working-tree lines split on `\r?\n`,
+  so CRLF checkouts read the same; committed versions are compared byte for byte, so CRLF committed
+  to the example fails, as it would show in Compare.
 - **Not a golden patch.** A stored `git diff` would pin the final state but not the two-step story,
   and it would need regenerating after every edit of `intent.md`.
 - **Tooling.** TypeScript 7 in strict mode, run by Node.js 26 type stripping. No runtime dependencies;

@@ -36,8 +36,8 @@ export interface Snapshot {
   start: string[];
   final: string[];
   commits: Commit[];
-  /** What Compare main...example shows: files changed since the merge base, intent.md there. */
-  compare: { files: string[]; base: string[] };
+  /** What Compare main...example shows: changed files, file events (mode, rename), intent.md at the merge base. */
+  compare: { files: string[]; summary: string; base: string[] };
 }
 
 export interface Result {
@@ -50,10 +50,11 @@ export const LEARNER_COMMITS = 2;
 const result = (name: string, problem?: string): Result => (problem ? { name, problem } : { name });
 const listed = (label: string, items: string[]): string | undefined => (items.length ? `${label}: ${items.join('; ')}` : undefined);
 
-/** README quotes the item in any quotes: "…", «…» or „…“. */
+const QUOTES = [['"', '"'], ['«', '»'], ['„', '“'], ['“', '”']] as const;
+
+/** README quotes the whole item in a matching pair of quotes: "…", «…», „…“ or “…”. */
 export function quotes(text: string, item: string): boolean {
-  const escaped = item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`["«„“]${escaped}["»“”]`).test(text);
+  return QUOTES.some(([open, close]) => text.includes(`${open}${item}${close}`));
 }
 
 /** main: README shows both items, intent.md is the starting point. */
@@ -97,7 +98,9 @@ export function checkResult(example: Example, { start, final }: Snapshot): Resul
 export function checkCompare(example: Example, { compare, final }: Snapshot): Result {
   const name = `сравнение main...${example.branch}: только итоговый пункт в ${example.file}`;
   const extra = compare.files.filter((path) => path !== example.file);
-  return result(name, extra.length ? `лишние файлы: ${extra.join(', ')}` : addedProblem(example, compare.base, final, example.item));
+  if (extra.length) return result(name, `лишние файлы: ${extra.join(', ')}`);
+  if (compare.summary) return result(name, `Git покажет еще: ${compare.summary}`);
+  return result(name, addedProblem(example, compare.base, final, example.item));
 }
 
 function addedProblem(example: Example, before: string[], after: string[], item: string): string | undefined {
@@ -128,7 +131,8 @@ export function readSnapshot(dir: string, example: Example, ref: string, env = p
   } catch {
     throw new Error(`ветки ${ref} нет: выполните git fetch origin`);
   }
-  const show = (rev: string): string[] => lines(git('show', `${rev}:${example.file}`));
+  // Committed files are compared byte for byte, so a line-ending change shows up as a change.
+  const show = (rev: string): string[] => git('show', `${rev}:${example.file}`).split('\n');
   const changed = (from: string, to: string): string[] =>
     git('diff', '--no-relative', '--name-only', from, to).split('\n').filter(Boolean);
   const log = ['log', '--no-merges', '--reverse', '--fixed-strings', `--author=${example.learnerEmail}`, '--format=%H %P'];
@@ -143,7 +147,7 @@ export function readSnapshot(dir: string, example: Example, ref: string, env = p
       if (!parent) throw new Error(`коммит ученика ${sha} без родителя`);
       return { sha, parent, files: changed(parent, sha), before: show(parent), after: show(sha) };
     }),
-    compare: { files: changed(base, ref), base: show(base) },
+    compare: { files: changed(base, ref), summary: git('diff', '--no-relative', '--summary', base, ref).trim(), base: show(base) },
   };
 }
 
@@ -156,7 +160,7 @@ export function checkExample(example: Example, snapshot: Snapshot): Result[] {
   ];
 }
 
-/** Splits text into lines; CRLF checkouts read the same as LF. */
+/** Splits a working-tree file into lines; a CRLF checkout (core.autocrlf) reads the same as LF. */
 export function lines(text: string): string[] {
   return text.split(/\r?\n/);
 }
