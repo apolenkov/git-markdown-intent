@@ -21,7 +21,7 @@ example     o------o-----------o----------------------->  intent.md: main + fina
 | two learner commits, only `intent.md` touched | the lesson teaches edit, review, fix in one request |
 | learner 1 inserts the draft into the section | same |
 | learner 2 directly follows and replaces that line | same |
-| final `intent.md` = `main` + the final item in the section | the example still matches the current `main` |
+| final `intent.md` = `main` + the final item in the section | the example still matches the current `main`; on a pull request a stale example is only a warning (see below) |
 | `main...example`: only `intent.md`, merge base + the final item | the Compare link in README shows exactly one rule |
 
 ## Design decisions
@@ -33,6 +33,13 @@ example     o------o-----------o----------------------->  intent.md: main + fina
   and against the merge base, as GitHub's three-dot Compare shows it. A squash-merged fix on `main`
   followed by a merge of `main` into the example keeps both green; a cherry-picked fix or a
   maintainer file on the example fails the second check.
+- **Warn on the pull request, fail after it.** An `intent.md` fix in `main` always meets an example that has not
+  merged `main` yet. On `pull_request` that one result is a `WARN`, and only while the example is still sound against
+  its own merge base (the Compare check passes). The same state on a push to `main`, a scheduled or a manual run
+  fails, so the badge stays red until the maintainer merges `main` into the example. A stray file or a cherry-picked
+  fix fails everywhere. This is what lets `check` be a required status check.
+- **Validated input.** `example.json` is parsed by `parseExample`: a missing or mistyped field, a target section
+  outside the required sections, or equal draft and final items stop the run with the field named.
 - **Pure checks over a snapshot.** `readSnapshot` does all Git and file I/O; `checkStart`,
   `checkCommits`, `checkResult` and `checkCompare` are pure and unit-tested on line arrays.
   Integration tests build real repositories: a detached merge HEAD as in `pull_request`, a CRLF
