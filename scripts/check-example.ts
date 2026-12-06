@@ -98,7 +98,7 @@ export function checkResult(example: Example, snapshot: Snapshot, pullRequest = 
   const name = `итог: ${example.file} из main плюс итоговый пункт в разделе "${example.targetSection}"`;
   if (singleInsertion(start, final) === undefined) {
     if (pullRequest && checkCompare(example, snapshot).problem === undefined) {
-      return { name, warning: `${example.file} в примере отстает от main: после слияния влейте main в пример (CONTRIBUTING.md)` };
+      return { name, warning: `${example.file} в примере отстает от main: влейте main в пример после слияния правки (CONTRIBUTING.md, шаг 3)` };
     }
     return result(name, `${example.file} в примере расходится с main: влейте main в пример (CONTRIBUTING.md)`);
   }
@@ -129,7 +129,18 @@ function fixProblem(example: Example, first: Commit, second: Commit): string | u
   if (second.after[at] !== `- ${example.item}`) return `получилась строка "${second.after[at]}", ожидалась "- ${example.item}"`;
 }
 
-/** Reads example.json: every field is there and of the right kind, and the pieces agree. */
+/** Parses the text of example.json and checks it, so a syntax error also names the file. */
+export function readExample(text: string): Example {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`example.json: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return parseExample(value);
+}
+
+/** Checks the parsed example.json: every field is there and of the right kind, and the pieces agree. */
 export function parseExample(value: unknown): Example {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('example.json: ожидался объект');
   const data = value as Record<string, unknown>;
@@ -234,7 +245,7 @@ export function singleReplacement(before: readonly string[], after: readonly str
 if (import.meta.main) {
   let results: Result[];
   try {
-    const example = parseExample(JSON.parse(readFileSync(new URL('example.json', import.meta.url), 'utf8')));
+    const example = readExample(readFileSync(new URL('example.json', import.meta.url), 'utf8'));
     const ref = process.argv[2] ?? `origin/${example.branch}`;
     const pullRequest = process.env.GITHUB_EVENT_NAME === 'pull_request';
     results = checkExample(example, readSnapshot(process.cwd(), example, ref), pullRequest);

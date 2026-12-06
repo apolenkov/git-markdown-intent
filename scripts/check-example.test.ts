@@ -16,6 +16,7 @@ import {
   checkStart,
   parseExample,
   quotes,
+  readExample,
   readSnapshot,
   singleInsertion,
   singleReplacement,
@@ -139,7 +140,10 @@ test('example.json is validated when it is read', () => {
   assert.throws(() => parseExample(null), /ожидался объект/);
   assert.throws(() => parseExample({ ...raw, item: '' }), /поле item/);
   assert.throws(() => parseExample({ ...raw, learnerEmail: undefined }), /поле learnerEmail/);
-  assert.throws(() => parseExample({ ...raw, requiredSections: [] }), /requiredSections/);
+  assert.throws(() => parseExample({ ...raw, requiredSections: [] }), /поле requiredSections должно быть/);
+  assert.throws(() => parseExample({ ...raw, requiredSections: [1] }), /поле requiredSections должно быть/);
+  assert.throws(() => readExample('{'), /^Error: example\.json: /);
+  assert.deepEqual(readExample(JSON.stringify(raw)), raw);
   assert.throws(() => parseExample({ ...raw, targetSection: 'Нет такого' }), /targetSection должен быть/);
   assert.throws(() => parseExample({ ...raw, draft: raw.item }), /draft и item совпадают/);
 });
@@ -251,6 +255,17 @@ describe('checks on Git repositories', () => {
     broken.git('switch', '--quiet', 'main');
     assert.match(problems(outcome(broken.dir, true)), /сравнение .*лишние файлы: notes\.md/);
     assert.match(problems(outcome(broken.dir, true)), /влейте main в пример/);
+  });
+
+  test('a pull request is checked on a detached merge commit, as in Actions', () => {
+    const r = course();
+    r.git('switch', '--quiet', '--create', 'fix');
+    r.save({ 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) }, 'fix task id');
+    r.git('switch', '--quiet', '--detach', 'main');
+    r.git('merge', '--quiet', '--no-ff', '--message', 'pull request', 'fix');
+    assert.equal(problems(outcome(r.dir, true)), '');
+    assert.equal(outcome(r.dir, true).filter((item) => item.warning !== undefined).length, 1);
+    assert.match(problems(outcome(r.dir, false)), /влейте main в пример/);
   });
 
   test('a run from a subdirectory with diff.relative still sees files in the root', () => {
