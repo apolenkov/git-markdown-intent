@@ -1,12 +1,12 @@
 {
   "branch": "example/limit-rows",
   "file": "intent.md",
-  "sections": [
+  "requiredSections": [
     "Проблема",
     "Границы",
     "Задача"
   ],
-  "section": "Границы",
+  "targetSection": "Границы",
   "draft": "Выгружается не больше 10 000 строк",
   "item": "Если строк больше 10 000, система предлагает сузить фильтр",
   "learnerEmail": "@example.invalid"
