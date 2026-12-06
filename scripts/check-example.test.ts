@@ -14,7 +14,9 @@ import {
   checkExample,
   checkResult,
   checkStart,
+  parseExample,
   quotes,
+  readExample,
   readSnapshot,
   singleInsertion,
   singleReplacement,
@@ -23,7 +25,8 @@ import {
   type Snapshot,
 } from './check-example.ts';
 
-const example = JSON.parse(readFileSync(new URL('example.json', import.meta.url), 'utf8')) as Example;
+const raw = JSON.parse(readFileSync(new URL('example.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+const example = parseExample(raw);
 const START = [
   '# Выгрузка отфильтрованных строк в CSV',
   '',
@@ -101,6 +104,17 @@ describe('checks on line arrays', () => {
     assert.match(checkResult(example, { ...lesson(), start: moved }).problem ?? '', /влейте main в пример/);
   });
 
+  test('on a pull request an example behind main is a warning, a broken example still fails', () => {
+    const behind = { ...lesson(), start: START.map((line) => line.replace('PILOT-001', 'PILOT-002')) };
+    assert.match(checkResult(example, behind).problem ?? '', /влейте main в пример/);
+    const warned = checkResult(example, behind, true);
+    assert.equal(warned.problem, undefined);
+    assert.match(warned.warning ?? '', /отстает от main/);
+    const stray = { ...behind, compare: { files: [example.file, 'notes.md'], summary: '', base: START } };
+    assert.match(checkResult(example, stray, true).problem ?? '', /влейте main в пример/);
+    assert.deepEqual(checkResult(example, lesson(), true), { name: checkResult(example, lesson()).name });
+  });
+
   test('the compare view shows only the final item in intent.md', () => {
     const stray = { ...lesson(), compare: { files: [example.file, 'notes.md'], summary: '', base: START } };
     assert.match(checkCompare(example, stray).problem ?? '', /лишние файлы: notes\.md/);
@@ -119,6 +133,19 @@ describe('checks on line arrays', () => {
     assert.equal(singleReplacement(['a', 'b'], ['x', 'y']), undefined);
     assert.equal(singleReplacement(['a'], ['a']), undefined);
   });
+});
+
+test('example.json is validated when it is read', () => {
+  assert.deepEqual(parseExample(raw), raw);
+  assert.throws(() => parseExample(null), /ожидался объект/);
+  assert.throws(() => parseExample({ ...raw, item: '' }), /поле item/);
+  assert.throws(() => parseExample({ ...raw, learnerEmail: undefined }), /поле learnerEmail/);
+  assert.throws(() => parseExample({ ...raw, requiredSections: [] }), /поле requiredSections должно быть/);
+  assert.throws(() => parseExample({ ...raw, requiredSections: [1] }), /поле requiredSections должно быть/);
+  assert.throws(() => readExample('{'), /^Error: example\.json: /);
+  assert.deepEqual(readExample(JSON.stringify(raw)), raw);
+  assert.throws(() => parseExample({ ...raw, targetSection: 'Нет такого' }), /targetSection должен быть/);
+  assert.throws(() => parseExample({ ...raw, draft: raw.item }), /draft и item совпадают/);
 });
 
 test('GitHub and GitLab get the same request template', () => {
@@ -204,6 +231,43 @@ describe('checks on Git repositories', () => {
     assert.equal(run(r.dir), '');
   });
 
+  /** The course after a squash-merged intent.md fix on main: the example is behind, as in the pull request of CONTRIBUTING.md. */
+  function behindMain() {
+    const r = course();
+    r.git('switch', '--quiet', '--create', 'fix');
+    r.save({ 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) }, 'fix task id');
+    r.git('switch', '--quiet', 'main');
+    r.git('merge', '--quiet', '--squash', 'fix');
+    r.git('commit', '--quiet', '--message', 'fix task id (#7)');
+    return r;
+  }
+  const outcome = (dir: string, pullRequest: boolean) =>
+    checkExample(example, readSnapshot(dir, example, 'example/limit-rows', env), pullRequest);
+
+  test('a pull request with an intent.md fix warns, the same state after the merge or a broken example fails', () => {
+    const r = behindMain();
+    assert.match(problems(outcome(r.dir, false)), /влейте main в пример/);
+    assert.equal(problems(outcome(r.dir, true)), '');
+    assert.equal(outcome(r.dir, true).filter((item) => item.warning !== undefined).length, 1);
+    const broken = behindMain();
+    broken.git('switch', '--quiet', 'example/limit-rows');
+    broken.save({ 'notes.md': 'note\n' }, 'maintainer notes');
+    broken.git('switch', '--quiet', 'main');
+    assert.match(problems(outcome(broken.dir, true)), /сравнение .*лишние файлы: notes\.md/);
+    assert.match(problems(outcome(broken.dir, true)), /влейте main в пример/);
+  });
+
+  test('a pull request is checked on a detached merge commit, as in Actions', () => {
+    const r = course();
+    r.git('switch', '--quiet', '--create', 'fix');
+    r.save({ 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) }, 'fix task id');
+    r.git('switch', '--quiet', '--detach', 'main');
+    r.git('merge', '--quiet', '--no-ff', '--message', 'pull request', 'fix');
+    assert.equal(problems(outcome(r.dir, true)), '');
+    assert.equal(outcome(r.dir, true).filter((item) => item.warning !== undefined).length, 1);
+    assert.match(problems(outcome(r.dir, false)), /влейте main в пример/);
+  });
+
   test('a run from a subdirectory with diff.relative still sees files in the root', () => {
     const r = repo();
     mkdirSync(join(r.dir, 'scripts'));
@@ -256,6 +320,16 @@ describe('checks on Git repositories', () => {
     const failed = cli();
     assert.equal(failed.status, 1);
     assert.match(failed.stdout, /^FAIL  README/m);
+
+    const behind = repo();
+    rmSync(behind.dir, { recursive: true, force: true });
+    execFileSync('git', ['clone', '--quiet', pathToFileURL(behindMain().dir).href, behind.dir], { env });
+    const cliBehind = (extra: NodeJS.ProcessEnv) => spawnSync(process.execPath, [fileURLToPath(new URL('check-example.ts', import.meta.url))],
+      { cwd: behind.dir, env: { ...env, ...extra }, encoding: 'utf8' });
+    const warned = cliBehind({ GITHUB_EVENT_NAME: 'pull_request' });
+    assert.equal(warned.status, 0, warned.stdout + warned.stderr);
+    assert.match(warned.stdout, /^WARN  итог/m);
+    assert.equal(cliBehind({ GITHUB_EVENT_NAME: 'push' }).status, 1);
   });
 
   test('a missing example branch or a shallow clone fails with a hint', () => {
