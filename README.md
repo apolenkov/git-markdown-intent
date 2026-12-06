@@ -62,7 +62,7 @@ GitHub и GitLab подставляют шаблон в описание зап�
 ```sh
 cd scripts
 npm ci
-npm run typecheck && npm test && npm run check
+npm run typecheck && npm run lint && npm test && npm run check
 ```
 
 В форке CI не запускается. После урока предел есть и в `main` ученика, поэтому `npm run check` там
