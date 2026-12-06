@@ -34,12 +34,13 @@ example     o------o-----------o----------------------->  intent.md: main + fina
   followed by a merge of `main` into the example keeps both green; a cherry-picked fix or a
   maintainer file on the example fails the second check.
 - **Warn on the pull request, fail after it.** An `intent.md` fix in `main` always meets an example that has not
-  merged `main` yet. On `pull_request` that one result is a `WARN`, and only while the example is still sound against
-  its own merge base (the Compare check passes). The same state on a push to `main`, a scheduled or a manual run
-  fails, so the badge stays red until the maintainer merges `main` into the example. A stray file or a cherry-picked
+  merged `main` yet. On `pull_request` that one result is a `WARN`, for any pull request while the example lags, and only while the
+  example is still sound against its own merge base (the Compare check passes). The same state on a push to `main`,
+  a scheduled or a manual run, and a local run, fails, so the badge stays red until the maintainer merges `main`
+  into the example. A stray file or a cherry-picked
   fix fails everywhere. This is what lets `check` be a required status check.
 - **Validated input.** `example.json` is parsed by `parseExample`: a missing or mistyped field, a target section
-  outside the required sections, or equal draft and final items stop the run with the field named.
+  outside the required sections, equal draft and final items, or a JSON syntax error stop the run with `example.json` and the field named.
 - **Pure checks over a snapshot.** `readSnapshot` does all Git and file I/O; `checkStart`,
   `checkCommits`, `checkResult` and `checkCompare` are pure and unit-tested on line arrays.
   Integration tests build real repositories: a detached merge HEAD as in `pull_request`, a CRLF
