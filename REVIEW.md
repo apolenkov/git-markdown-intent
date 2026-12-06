@@ -1,26 +1,19 @@
-<!-- review-core:start -->
+# Правила ревью
 
-# Review guidelines
+Ревью делает не автор изменения. Ревьюер пишет замечания, исправляет автор.
 
-Use the review rules from the default branch. Mark a finding `Pre-existing` if the issue was already present in the base revision before the change.
+Для каждого замечания укажите файл и строку, что не так и чем это грозит ученику
+или сопровождающему. Серьезность: `blocker` или `major`, если проблема проявится
+при обычной работе, иначе `minor` или `nit`. Проблему, которая была до изменения,
+помечайте `Pre-existing`.
 
-Assign a reviewer in a fresh context, separate from the author. Have Claude review work by other agents. For work by Claude, use Codex if it is permitted to access the data; otherwise use a fresh Claude context.
-The reviewer reports findings and the author makes corrections. On a follow-up review, examine the diff since the last reviewed revision.
-Allow at most three review rounds. After the third unsuccessful attempt to fix a finding, stop and ask the owner.
-
-Reserve `blocker` and `major` for problems that occur during normal use or an ordinary edit. Deliberately bypassing the project's own tests, such as wrapping a line in `if (false)` or intentionally breaking the code, does not count as a finding. Mention it in at most one line for information.
-
-For each finding, give its severity (`blocker`, `major`, `minor`, or `nit`), `file:line`, the defect, and its impact. Label the evidence as a run or reasoning. End with a verdict.
-
-<!-- project-checks -->
-
-## Project checks
+## Проверки проекта
 
 - Сверьте изменение `intent.md` с задачей во вкладке **Changes** (GitLab)
   или **Files changed** (GitHub). Строки, которых задача не касается,
   должны остаться прежними.
-- Проверьте пример в ветке `example/limit-rows` по команде из
-  раздела [С чем сверить результат](README.md#с-чем-сверить-результат).
-  Трехточечное сравнение должно показать правило об ограничении выгрузки.
+- Пример в ветке `example/limit-rows` сверьте по разделу
+  [С чем сверить результат](README.md#с-чем-сверить-результат). То же проверяет CI,
+  см. [Как проверяется пример](README.md#как-проверяется-пример).
 - Для правок документации откройте измененные ссылки и проверьте команды
   на свежей копии репозитория.
