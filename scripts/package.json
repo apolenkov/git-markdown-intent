@@ -12,7 +12,7 @@
     "check": "node check-example.ts",
     "test": "node --test check-example.test.ts",
     "typecheck": "tsc",
-    "lint": "biome check .",
+    "lint": "biome check --error-on-warnings .",
     "format": "biome format --write ."
   },
   "devDependencies": {
