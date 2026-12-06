@@ -39,8 +39,9 @@ example     o------o-----------o----------------------->  intent.md: main + fina
   a scheduled or a manual run, and a local run, fails, so the badge stays red until the maintainer merges `main`
   into the example. A stray file or a cherry-picked
   fix fails everywhere. This is what lets `check` be a required status check.
-- **Validated input.** `example.json` is parsed by `parseExample`: a missing or mistyped field, a target section
-  outside the required sections, equal draft and final items, or a JSON syntax error stop the run with `example.json` and the field named.
+- **Validated input.** `example.json` is read by `readExample` and `parseExample`: a JSON syntax error, a missing or mistyped field, a target
+  section outside the required sections, or equal draft and final items stop the run with `example.json` named
+  (and the field, except for a syntax error).
 - **Pure checks over a snapshot.** `readSnapshot` does all Git and file I/O; `checkStart`,
   `checkCommits`, `checkResult` and `checkCompare` are pure and unit-tested on line arrays.
   Integration tests build real repositories: a detached merge HEAD as in `pull_request`, a CRLF
