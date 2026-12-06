@@ -41,10 +41,10 @@ example     o------o-----------o----------------------->  intent.md: main + fina
 - **Working tree on `main`.** A local run sees uncommitted edits. Working-tree lines split on `\r?\n`,
   so CRLF checkouts read the same; committed versions are compared byte for byte, so CRLF committed
   to the example fails, as it would show in Compare.
-- **A synthetic history.** The history of the example is made for the lesson, not recorded.
+- **A synthetic history.** The history of `main` and of the example is made for the lesson, not recorded.
   The root commit of `main` is by `Ученик <student@example.invalid>`; the two learner commits on
   `example/limit-rows` are by `Учебный автор <learner@example.invalid>`. Their author dates (10 and
-  11 October 2026) come before the commit that carries them (22 November 2026) and before their parent,
+  11 October 2026) come before their own commit dates (22 November 2026) and before their parent,
   so author dates and the order in `git log` disagree; nothing depends on those dates. The addresses
   use the reserved `.invalid` domain and name no real person. The root commit has an
   `@example.invalid` address too, so the range `HEAD..ref` (what the example adds over the current
