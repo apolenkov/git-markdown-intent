@@ -1,6 +1,6 @@
 # Keeps the course example honest: on pull requests to main, after merge, on pushes
 # to example/limit-rows and daily.
-# - example: type check, the tests of the check, then the check itself
+# - example: type check, Biome (format and lint), the tests of the check, then the check itself
 #   (scripts/check-example.ts): main is still the starting point of the exercise,
 #   and example/limit-rows makes exactly the change README describes.
 # - links: links and anchors in the Markdown files, local files only (--offline), so an
@@ -50,6 +50,7 @@ jobs:
           node-version: 26
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - run: npm run check
 

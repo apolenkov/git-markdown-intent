@@ -21,11 +21,13 @@ import {
   singleInsertion,
   singleReplacement,
   type Commit,
-  type Example,
   type Snapshot,
 } from './check-example.ts';
 
-const raw = JSON.parse(readFileSync(new URL('example.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+const raw = JSON.parse(readFileSync(new URL('example.json', import.meta.url), 'utf8')) as Record<
+  string,
+  unknown
+>;
 const example = parseExample(raw);
 const START = [
   '# Выгрузка отфильтрованных строк в CSV',
@@ -42,14 +44,24 @@ const START = [
   '',
 ];
 const README = `Черновой пункт «${example.draft}». Итог: "${example.item}".\n`;
-const withItem = (text: string[], item: string, after = '- Пустой результат: кнопка выгрузки неактивна'): string[] =>
-  text.flatMap((line) => (line === after ? [line, `- ${item}`] : [line]));
+const withItem = (
+  text: string[],
+  item: string,
+  after = '- Пустой результат: кнопка выгрузки неактивна',
+): string[] => text.flatMap((line) => (line === after ? [line, `- ${item}`] : [line]));
 const DRAFT = withItem(START, example.draft);
 const DONE = withItem(START, example.item);
 const problems = (results: { name: string; problem?: string }[]): string =>
-  results.flatMap(({ name, problem }) => (problem === undefined ? [] : [`${name}: ${problem}`])).join('\n');
-const commit = (sha: string, parent: string, before: string[], after: string[], files = [example.file]): Commit =>
-  ({ sha, parent, files, before, after });
+  results
+    .flatMap(({ name, problem }) => (problem === undefined ? [] : [`${name}: ${problem}`]))
+    .join('\n');
+const commit = (
+  sha: string,
+  parent: string,
+  before: string[],
+  after: string[],
+  files = [example.file],
+): Commit => ({ sha, parent, files, before, after });
 const lesson = (): Snapshot => ({
   readme: README,
   start: START,
@@ -64,7 +76,10 @@ describe('checks on line arrays', () => {
   });
 
   test('README must quote both items, in any quotes', () => {
-    assert.match(problems(checkStart(example, { ...lesson(), readme: 'Сверьте с примером.' })), /нет в README/);
+    assert.match(
+      problems(checkStart(example, { ...lesson(), readme: 'Сверьте с примером.' })),
+      /нет в README/,
+    );
     assert.equal(quotes(`пункт „${example.item}“`, example.item), true);
     assert.equal(quotes(`пункт "${example.draft} в месяц"`, example.draft), false);
     assert.equal(quotes(`пункт ${example.draft}`, example.draft), false);
@@ -73,8 +88,14 @@ describe('checks on line arrays', () => {
 
   test('main must keep its sections and have no limit yet', () => {
     const renamed = START.map((line) => (line === '## Задача' ? '## Тикет' : line));
-    assert.match(problems(checkStart(example, { ...lesson(), start: renamed })), /нет разделов: Задача/);
-    assert.match(problems(checkStart(example, { ...lesson(), start: DRAFT })), /исходная точка уже содержит/);
+    assert.match(
+      problems(checkStart(example, { ...lesson(), start: renamed })),
+      /нет разделов: Задача/,
+    );
+    assert.match(
+      problems(checkStart(example, { ...lesson(), start: DRAFT })),
+      /исходная точка уже содержит/,
+    );
   });
 
   test('two learner commits, touching only intent.md', () => {
@@ -87,13 +108,19 @@ describe('checks on line arrays', () => {
   test('the first commit adds the draft inside the section', () => {
     const outside = withItem(START, example.draft, 'В CSV попадают все строки отчета.');
     const early = [commit('a', 'base', START, DONE), commit('b', 'a', DONE, DONE)];
-    assert.match(problems(checkCommits(example, early)), /первый коммит .*ожидалась "- Выгружается/);
+    assert.match(
+      problems(checkCommits(example, early)),
+      /первый коммит .*ожидалась "- Выгружается/,
+    );
     const misplaced = [commit('a', 'base', START, outside), commit('b', 'a', DRAFT, DONE)];
     assert.match(problems(checkCommits(example, misplaced)), /пункт вне раздела/);
   });
 
   test('the second commit directly follows and replaces the draft', () => {
-    const appended = [commit('a', 'base', START, DRAFT), commit('b', 'a', DRAFT, withItem(DRAFT, example.item))];
+    const appended = [
+      commit('a', 'base', START, DRAFT),
+      commit('b', 'a', DRAFT, withItem(DRAFT, example.item)),
+    ];
     assert.match(problems(checkCommits(example, appended)), /не сводится к замене одной строки/);
     const detached = [commit('a', 'base', START, DRAFT), commit('b', 'x', DRAFT, DONE)];
     assert.match(problems(checkCommits(example, detached)), /идет не сразу за первым/);
@@ -101,24 +128,45 @@ describe('checks on line arrays', () => {
 
   test('the final intent.md is main plus the item', () => {
     const moved = START.map((line) => line.replace('PILOT-001', 'PILOT-002'));
-    assert.match(checkResult(example, { ...lesson(), start: moved }).problem ?? '', /влейте main в пример/);
+    assert.match(
+      checkResult(example, { ...lesson(), start: moved }).problem ?? '',
+      /влейте main в пример/,
+    );
   });
 
   test('on a pull request an example behind main is a warning, a broken example still fails', () => {
-    const behind = { ...lesson(), start: START.map((line) => line.replace('PILOT-001', 'PILOT-002')) };
+    const behind = {
+      ...lesson(),
+      start: START.map((line) => line.replace('PILOT-001', 'PILOT-002')),
+    };
     assert.match(checkResult(example, behind).problem ?? '', /влейте main в пример/);
     const warned = checkResult(example, behind, true);
     assert.equal(warned.problem, undefined);
     assert.match(warned.warning ?? '', /отстает от main/);
-    const stray = { ...behind, compare: { files: [example.file, 'notes.md'], summary: '', base: START } };
+    const stray = {
+      ...behind,
+      compare: { files: [example.file, 'notes.md'], summary: '', base: START },
+    };
     assert.match(checkResult(example, stray, true).problem ?? '', /влейте main в пример/);
-    assert.deepEqual(checkResult(example, lesson(), true), { name: checkResult(example, lesson()).name });
+    assert.deepEqual(checkResult(example, lesson(), true), {
+      name: checkResult(example, lesson()).name,
+    });
   });
 
   test('the compare view shows only the final item in intent.md', () => {
-    const stray = { ...lesson(), compare: { files: [example.file, 'notes.md'], summary: '', base: START } };
+    const stray = {
+      ...lesson(),
+      compare: { files: [example.file, 'notes.md'], summary: '', base: START },
+    };
     assert.match(checkCompare(example, stray).problem ?? '', /лишние файлы: notes\.md/);
-    const mode = { ...lesson(), compare: { files: [example.file], summary: 'mode change 100644 => 100755 intent.md', base: START } };
+    const mode = {
+      ...lesson(),
+      compare: {
+        files: [example.file],
+        summary: 'mode change 100644 => 100755 intent.md',
+        base: START,
+      },
+    };
     assert.match(checkCompare(example, mode).problem ?? '', /Git покажет еще: mode change/);
     const moved = START.map((line) => line.replace('PILOT-001', 'PILOT-002'));
     const picked = { ...lesson(), compare: { files: [example.file], summary: '', base: moved } };
@@ -140,17 +188,29 @@ test('example.json is validated when it is read', () => {
   assert.throws(() => parseExample(null), /ожидался объект/);
   assert.throws(() => parseExample({ ...raw, item: '' }), /поле item/);
   assert.throws(() => parseExample({ ...raw, learnerEmail: undefined }), /поле learnerEmail/);
-  assert.throws(() => parseExample({ ...raw, requiredSections: [] }), /поле requiredSections должно быть/);
-  assert.throws(() => parseExample({ ...raw, requiredSections: [1] }), /поле requiredSections должно быть/);
+  assert.throws(
+    () => parseExample({ ...raw, requiredSections: [] }),
+    /поле requiredSections должно быть/,
+  );
+  assert.throws(
+    () => parseExample({ ...raw, requiredSections: [1] }),
+    /поле requiredSections должно быть/,
+  );
   assert.throws(() => readExample('{'), /^Error: example\.json: /);
   assert.deepEqual(readExample(JSON.stringify(raw)), raw);
-  assert.throws(() => parseExample({ ...raw, targetSection: 'Нет такого' }), /targetSection должен быть/);
+  assert.throws(
+    () => parseExample({ ...raw, targetSection: 'Нет такого' }),
+    /targetSection должен быть/,
+  );
   assert.throws(() => parseExample({ ...raw, draft: raw.item }), /draft и item совпадают/);
 });
 
 test('GitHub and GitLab get the same request template', () => {
   const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
-  assert.equal(read('../.gitlab/merge_request_templates/Default.md'), read('../.github/pull_request_template.md'));
+  assert.equal(
+    read('../.gitlab/merge_request_templates/Default.md'),
+    read('../.github/pull_request_template.md'),
+  );
 });
 
 describe('checks on Git repositories', () => {
@@ -173,11 +233,16 @@ describe('checks on Git repositories', () => {
   function repo() {
     const dir = mkdtempSync(join(tmpdir(), 'check-example-'));
     dirs.push(dir);
-    const git = (...args: string[]): string => execFileSync('git', args, { cwd: dir, env, encoding: 'utf8' });
+    const git = (...args: string[]): string =>
+      execFileSync('git', args, { cwd: dir, env, encoding: 'utf8' });
     const save = (files: Record<string, string[] | string>, message: string, author = {}): void => {
-      for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), Array.isArray(text) ? text.join('\n') : text);
+      for (const [path, text] of Object.entries(files))
+        writeFileSync(join(dir, path), Array.isArray(text) ? text.join('\n') : text);
       git('add', '--all');
-      execFileSync('git', ['commit', '--quiet', '--message', message], { cwd: dir, env: { ...env, ...author } });
+      execFileSync('git', ['commit', '--quiet', '--message', message], {
+        cwd: dir,
+        env: { ...env, ...author },
+      });
     };
     git('init', '--quiet', '--initial-branch=main');
     return { dir, git, save };
@@ -219,8 +284,11 @@ describe('checks on Git repositories', () => {
   test('CONTRIBUTING.md: an intent.md fix is squash-merged, then main is merged into the example', () => {
     const r = course();
     r.git('switch', '--quiet', '--create', 'fix');
-    r.save({ 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) }, 'fix task id');
-    r.save({ 'README.md': README + 'Задача PILOT-002.\n' }, 'mention the task');
+    r.save(
+      { 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) },
+      'fix task id',
+    );
+    r.save({ 'README.md': `${README}Задача PILOT-002.\n` }, 'mention the task');
     r.git('switch', '--quiet', 'main');
     r.git('merge', '--quiet', '--squash', 'fix');
     r.git('commit', '--quiet', '--message', 'fix task id (#7)');
@@ -235,7 +303,10 @@ describe('checks on Git repositories', () => {
   function behindMain() {
     const r = course();
     r.git('switch', '--quiet', '--create', 'fix');
-    r.save({ 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) }, 'fix task id');
+    r.save(
+      { 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) },
+      'fix task id',
+    );
     r.git('switch', '--quiet', 'main');
     r.git('merge', '--quiet', '--squash', 'fix');
     r.git('commit', '--quiet', '--message', 'fix task id (#7)');
@@ -260,7 +331,10 @@ describe('checks on Git repositories', () => {
   test('a pull request is checked on a detached merge commit, as in Actions', () => {
     const r = course();
     r.git('switch', '--quiet', '--create', 'fix');
-    r.save({ 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) }, 'fix task id');
+    r.save(
+      { 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) },
+      'fix task id',
+    );
     r.git('switch', '--quiet', '--detach', 'main');
     r.git('merge', '--quiet', '--no-ff', '--message', 'pull request', 'fix');
     assert.equal(problems(outcome(r.dir, true)), '');
@@ -288,7 +362,10 @@ describe('checks on Git repositories', () => {
     assert.match(run(r.dir), /сравнение .*лишние файлы: notes\.md/);
     const p = course();
     p.git('switch', '--quiet', '--create', 'fix');
-    p.save({ 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) }, 'fix task id');
+    p.save(
+      { 'intent.md': START.map((line) => line.replace('PILOT-001', 'PILOT-002')) },
+      'fix task id',
+    );
     p.git('switch', '--quiet', 'main');
     p.git('merge', '--quiet', '--squash', 'fix');
     p.git('commit', '--quiet', '--message', 'fix task id (#7)');
@@ -311,33 +388,61 @@ describe('checks on Git repositories', () => {
     const clone = repo();
     rmSync(clone.dir, { recursive: true, force: true });
     execFileSync('git', ['clone', '--quiet', pathToFileURL(r.dir).href, clone.dir], { env });
-    const cli = () => spawnSync(process.execPath, [fileURLToPath(new URL('check-example.ts', import.meta.url))],
-      { cwd: clone.dir, env, encoding: 'utf8' });
+    const cli = () =>
+      spawnSync(process.execPath, [fileURLToPath(new URL('check-example.ts', import.meta.url))], {
+        cwd: clone.dir,
+        env,
+        encoding: 'utf8',
+      });
     const passed = cli();
     assert.equal(passed.status, 0, passed.stdout + passed.stderr);
     assert.equal(passed.stdout.split('\n').filter((line) => line.startsWith('ok ')).length, 9);
     writeFileSync(join(clone.dir, 'README.md'), 'Сверьте с примером.\n');
     const failed = cli();
     assert.equal(failed.status, 1);
-    assert.match(failed.stdout, /^FAIL  README/m);
+    assert.match(failed.stdout, /^FAIL {2}README/m);
 
     const behind = repo();
     rmSync(behind.dir, { recursive: true, force: true });
-    execFileSync('git', ['clone', '--quiet', pathToFileURL(behindMain().dir).href, behind.dir], { env });
-    const cliBehind = (extra: NodeJS.ProcessEnv) => spawnSync(process.execPath, [fileURLToPath(new URL('check-example.ts', import.meta.url))],
-      { cwd: behind.dir, env: { ...env, ...extra }, encoding: 'utf8' });
+    execFileSync('git', ['clone', '--quiet', pathToFileURL(behindMain().dir).href, behind.dir], {
+      env,
+    });
+    const cliBehind = (extra: NodeJS.ProcessEnv) =>
+      spawnSync(process.execPath, [fileURLToPath(new URL('check-example.ts', import.meta.url))], {
+        cwd: behind.dir,
+        env: { ...env, ...extra },
+        encoding: 'utf8',
+      });
     const warned = cliBehind({ GITHUB_EVENT_NAME: 'pull_request' });
     assert.equal(warned.status, 0, warned.stdout + warned.stderr);
-    assert.match(warned.stdout, /^WARN  итог/m);
+    assert.match(warned.stdout, /^WARN {2}итог/m);
     assert.equal(cliBehind({ GITHUB_EVENT_NAME: 'push' }).status, 1);
   });
 
   test('a missing example branch or a shallow clone fails with a hint', () => {
     const r = course();
-    assert.throws(() => readSnapshot(r.dir, example, 'origin/example/limit-rows', env), /git fetch origin/);
+    assert.throws(
+      () => readSnapshot(r.dir, example, 'origin/example/limit-rows', env),
+      /git fetch origin/,
+    );
     const shallow = repo();
     rmSync(shallow.dir, { recursive: true, force: true });
-    execFileSync('git', ['clone', '--quiet', '--depth', '1', '--no-single-branch', pathToFileURL(r.dir).href, shallow.dir], { env });
-    assert.throws(() => readSnapshot(shallow.dir, example, 'origin/example/limit-rows', env), /git fetch --unshallow/);
+    execFileSync(
+      'git',
+      [
+        'clone',
+        '--quiet',
+        '--depth',
+        '1',
+        '--no-single-branch',
+        pathToFileURL(r.dir).href,
+        shallow.dir,
+      ],
+      { env },
+    );
+    assert.throws(
+      () => readSnapshot(shallow.dir, example, 'origin/example/limit-rows', env),
+      /git fetch --unshallow/,
+    );
   });
 });

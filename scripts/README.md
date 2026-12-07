@@ -60,8 +60,9 @@ example     o------o-----------o----------------------->  intent.md: main + fina
   `main`) is what keeps it out of the learner commits.
 - **Not a golden patch.** A stored `git diff` would pin the final state but not the two-step story,
   and it would need regenerating after every edit of `intent.md`.
-- **Tooling.** TypeScript 7 in strict mode, run by Node.js 26 type stripping. No runtime dependencies;
-  `typescript` and `@types/node` are dev-only and kept current by Dependabot with the action pins.
+- **Tooling.** TypeScript 7 in strict mode, run by Node.js 26 type stripping. Biome formats the code
+  (`npm run format`) and lints it (`npm run lint`, configured in `biome.json`). No runtime dependencies;
+  `typescript`, `@types/node` and `@biomejs/biome` are dev-only and kept current by Dependabot with the action pins.
 
 ## Limits
 
@@ -76,5 +77,5 @@ example     o------o-----------o----------------------->  intent.md: main + fina
 
 ```sh
 npm ci
-npm run typecheck && npm test && npm run check
+npm run typecheck && npm run lint && npm test && npm run check
 ```
