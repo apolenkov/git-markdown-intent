@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/github/license/apolenkov/git-markdown-intent)](LICENSE)
 
 Учебный проект к шагу "Markdown, Git, GitLab" курса "Анализ с ИИ-агентами":
-https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html
+[Страница шага в курсе](https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html)
 
 > **In English.** A worked example for a Russian-language course on requirements work with AI agents.
 > The learner adds one rule to `intent.md` on a branch, answers a review comment in the same merge
@@ -55,7 +55,7 @@ GitHub и GitLab подставляют шаблон в описание зап�
 - первый коммит ученика добавляет черновой пункт в "Границы", второй заменяет его итоговым, других файлов они не меняют;
 - `intent.md` в примере совпадает с `intent.md` из `main`, к которому добавлен итоговый пункт (пока пример отстает от `main`, в PR это предупреждение, а на `main` ошибка: пример догоняет `main` после слияния правки `intent.md`);
 - сравнение `main...example/limit-rows` показывает только этот пункт;
-- ссылки и якоря в Markdown открываются. Внешние адреса проверяются по расписанию, сбой чужого сайта не останавливает PR.
+- ссылки и якоря в Markdown открываются. Внешние адреса раз в сутки проверяет отдельный workflow [links.yml](.github/workflows/links.yml): сбой чужого сайта не красит значок и не останавливает PR.
 
 Пункты, раздел и ветка записаны в [`scripts/example.json`](scripts/example.json), код лежит в
 [`scripts/check-example.ts`](scripts/check-example.ts), устройство проверки описано в
