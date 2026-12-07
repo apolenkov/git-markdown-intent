@@ -6,6 +6,7 @@
 // must show both items to learners. Messages are in Russian, like the course.
 //
 // Usage: npm run check [-- <example-ref>]   Every check is listed; exit code 1 means a failure.
+// On a pull request (GITHUB_EVENT_NAME=pull_request) an example that is only behind main is a WARN.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -14,8 +15,8 @@ import { join } from 'node:path';
 export interface Example {
   branch: string;
   file: string;
-  sections: string[];
-  section: string;
+  requiredSections: string[];
+  targetSection: string;
   draft: string;
   item: string;
   learnerEmail: string;
@@ -43,6 +44,8 @@ export interface Snapshot {
 export interface Result {
   name: string;
   problem?: string;
+  /** Does not fail the run: a state that is expected for a while and has a next step. */
+  warning?: string;
 }
 
 export const LEARNER_COMMITS = 2;
@@ -66,7 +69,7 @@ export function quotes(text: string, item: string): boolean {
 /** main: README shows both items, intent.md is the starting point. */
 export function checkStart(example: Example, { readme, start }: Snapshot): Result[] {
   const items = [example.draft, example.item];
-  const missingSections = example.sections.filter((title) => !sectionSpan(start, title));
+  const missingSections = example.requiredSections.filter((title) => !sectionSpan(start, title));
   return [
     result(
       'README показывает черновой и итоговый пункты',
@@ -76,7 +79,7 @@ export function checkStart(example: Example, { readme, start }: Snapshot): Resul
       ),
     ),
     result(
-      `main: в ${example.file} есть разделы ${example.sections.join(', ')}`,
+      `main: в ${example.file} есть разделы ${example.requiredSections.join(', ')}`,
       listed('нет разделов', missingSections),
     ),
     result(
@@ -107,17 +110,28 @@ export function checkCommits(example: Example, commits: Commit[]): Result[] {
       touched.length ? `лишние файлы: ${touched.join(', ')}` : undefined,
     ),
     result(
-      `первый коммит добавляет черновой пункт в раздел "${example.section}"`,
+      `первый коммит добавляет черновой пункт в раздел "${example.targetSection}"`,
       addedProblem(example, first.before, first.after, example.draft),
     ),
     result('второй коммит заменяет черновой пункт на итоговый', fixProblem(example, first, second)),
   ];
 }
 
-/** example vs main: the final intent.md is main's with only the item added to the section. */
-export function checkResult(example: Example, { start, final }: Snapshot): Result {
-  const name = `итог: ${example.file} из main плюс итоговый пункт в разделе "${example.section}"`;
+/**
+ * example vs main: the final intent.md is main's with only the item added to the section.
+ * A pull request that fixes intent.md in main always meets a stale example. On a pull request
+ * that is a warning, as long as the example is still sound against its own merge base.
+ */
+export function checkResult(example: Example, snapshot: Snapshot, pullRequest = false): Result {
+  const { start, final } = snapshot;
+  const name = `итог: ${example.file} из main плюс итоговый пункт в разделе "${example.targetSection}"`;
   if (singleInsertion(start, final) === undefined) {
+    if (pullRequest && checkCompare(example, snapshot).problem === undefined) {
+      return {
+        name,
+        warning: `${example.file} в примере отстает от main: влейте main в пример после слияния правки (CONTRIBUTING.md, шаг 3)`,
+      };
+    }
     return result(
       name,
       `${example.file} в примере расходится с main: влейте main в пример (CONTRIBUTING.md)`,
@@ -144,7 +158,8 @@ function addedProblem(
   const at = singleInsertion(before, after);
   if (at === undefined) return 'изменение не сводится к одной новой строке';
   if (after[at] !== `- ${item}`) return `добавлена строка "${after[at]}", ожидалась "- ${item}"`;
-  if (!inSection(after, example.section, at)) return `пункт вне раздела "${example.section}"`;
+  if (!inSection(after, example.targetSection, at))
+    return `пункт вне раздела "${example.targetSection}"`;
 }
 
 function fixProblem(example: Example, first: Commit, second: Commit): string | undefined {
@@ -154,6 +169,51 @@ function fixProblem(example: Example, first: Commit, second: Commit): string | u
   if (second.before[at] !== `- ${example.draft}`) return `заменена строка "${second.before[at]}"`;
   if (second.after[at] !== `- ${example.item}`)
     return `получилась строка "${second.after[at]}", ожидалась "- ${example.item}"`;
+}
+
+/** Parses the text of example.json and checks it, so a syntax error also names the file. */
+export function readExample(text: string): Example {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`example.json: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return parseExample(value);
+}
+
+/** Checks the parsed example.json: every field is there and of the right kind, and the pieces agree. */
+export function parseExample(value: unknown): Example {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    throw new Error('example.json: ожидался объект');
+  const data = value as Record<string, unknown>;
+  const text = (key: string): string => {
+    const field = data[key];
+    if (typeof field !== 'string' || field.trim() === '')
+      throw new Error(`example.json: поле ${key} должно быть непустой строкой`);
+    return field;
+  };
+  const sections: unknown = data.requiredSections;
+  if (
+    !Array.isArray(sections) ||
+    sections.length === 0 ||
+    !sections.every((title) => typeof title === 'string' && title.trim() !== '')
+  ) {
+    throw new Error('example.json: поле requiredSections должно быть непустым списком строк');
+  }
+  const example: Example = {
+    branch: text('branch'),
+    file: text('file'),
+    requiredSections: sections as string[],
+    targetSection: text('targetSection'),
+    draft: text('draft'),
+    item: text('item'),
+    learnerEmail: text('learnerEmail'),
+  };
+  if (!example.requiredSections.includes(example.targetSection))
+    throw new Error('example.json: targetSection должен быть в requiredSections');
+  if (example.draft === example.item) throw new Error('example.json: draft и item совпадают');
+  return example;
 }
 
 /** Reads the snapshot. Learner commits are those on the example, not on HEAD, by a learner identity. */
@@ -212,11 +272,11 @@ export function readSnapshot(
   };
 }
 
-export function checkExample(example: Example, snapshot: Snapshot): Result[] {
+export function checkExample(example: Example, snapshot: Snapshot, pullRequest = false): Result[] {
   return [
     ...checkStart(example, snapshot),
     ...checkCommits(example, snapshot.commits),
-    checkResult(example, snapshot),
+    checkResult(example, snapshot, pullRequest),
     checkCompare(example, snapshot),
   ];
 }
@@ -266,19 +326,21 @@ export function singleReplacement(
 }
 
 if (import.meta.main) {
-  const example = JSON.parse(
-    readFileSync(new URL('example.json', import.meta.url), 'utf8'),
-  ) as Example;
   let results: Result[];
   try {
+    const example = readExample(readFileSync(new URL('example.json', import.meta.url), 'utf8'));
     const ref = process.argv[2] ?? `origin/${example.branch}`;
-    results = checkExample(example, readSnapshot(process.cwd(), example, ref));
+    const pullRequest = process.env.GITHUB_EVENT_NAME === 'pull_request';
+    results = checkExample(example, readSnapshot(process.cwd(), example, ref), pullRequest);
   } catch (error) {
     results = [
       result('чтение репозитория', error instanceof Error ? error.message : String(error)),
     ];
   }
-  for (const { name, problem } of results)
-    console.log(problem === undefined ? `ok    ${name}` : `FAIL  ${name}: ${problem}`);
+  for (const { name, problem, warning } of results) {
+    if (problem !== undefined) console.log(`FAIL  ${name}: ${problem}`);
+    else if (warning !== undefined) console.log(`WARN  ${name}: ${warning}`);
+    else console.log(`ok    ${name}`);
+  }
   process.exitCode = results.some((check) => check.problem !== undefined) ? 1 : 0;
 }

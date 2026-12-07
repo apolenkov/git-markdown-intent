@@ -3,9 +3,9 @@
 # - example: type check, Biome (format and lint), the tests of the check, then the check itself
 #   (scripts/check-example.ts): main is still the starting point of the exercise,
 #   and example/limit-rows makes exactly the change README describes.
-# - links: links and anchors in the Markdown files. Pull requests and pushes check
-#   local files only, so an outside site being down does not block a merge;
-#   scheduled and manual runs check external addresses too.
+# - links: links and anchors in the Markdown files, local files only (--offline), so an
+#   outside site being down never turns this workflow red. External addresses are
+#   checked by links.yml, a workflow of its own.
 # Forks skip both jobs: after the lesson a learner's main already has the limit.
 name: check
 
@@ -66,6 +66,5 @@ jobs:
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: >-
-            --no-progress --include-fragments --max-retries 3 --retry-wait-time 5
-            ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && '--offline' || '' }}
+            --no-progress --offline --include-fragments
             './**/*.md' '.github/*.md' '.gitlab/**/*.md'
