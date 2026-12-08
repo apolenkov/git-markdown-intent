@@ -3,7 +3,7 @@
 [![check](https://github.com/apolenkov/git-markdown-intent/actions/workflows/check.yml/badge.svg)](https://github.com/apolenkov/git-markdown-intent/actions/workflows/check.yml)
 [![License: MIT](https://img.shields.io/github/license/apolenkov/git-markdown-intent)](LICENSE)
 
-Учебный проект к шагу "Markdown, Git, GitLab" курса "Анализ с ИИ-агентами":
+Учебный проект к шагу "Markdown, Git, GitLab" курса "Учебный маршрут анализа":
 [Страница шага в курсе](https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html)
 
 > **In English.** A worked example for a Russian-language course on requirements work with AI agents.
