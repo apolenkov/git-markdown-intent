@@ -14,7 +14,7 @@
 > course lives in [ai-pdlc-learning](https://github.com/apolenkov/ai-pdlc-learning). Design notes:
 > [scripts/README.md](scripts/README.md).
 
-![Предел выгрузки в intent.md и сравнение двух версий требования в Git](docs/media/demo.gif)
+![Предел выгрузки в intent.md и сравнение двух версий требования в Git](https://github.com/apolenkov/ai-pdlc-learning-git-markdown-intent/releases/download/media-v1/demo.gif)
 
 ## С чего начать
 
