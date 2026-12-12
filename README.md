@@ -1,7 +1,7 @@
-# git-markdown-intent
+# ai-pdlc-learning-git-markdown-intent
 
-[![check](https://github.com/apolenkov/git-markdown-intent/actions/workflows/check.yml/badge.svg)](https://github.com/apolenkov/git-markdown-intent/actions/workflows/check.yml)
-[![License: MIT](https://img.shields.io/github/license/apolenkov/git-markdown-intent)](LICENSE)
+[![check](https://github.com/apolenkov/ai-pdlc-learning-git-markdown-intent/actions/workflows/check.yml/badge.svg)](https://github.com/apolenkov/ai-pdlc-learning-git-markdown-intent/actions/workflows/check.yml)
+[![License: MIT](https://img.shields.io/github/license/apolenkov/ai-pdlc-learning-git-markdown-intent)](LICENSE)
 
 Учебный проект к шагу "Markdown, Git, GitLab" курса "Учебный маршрут анализа":
 [Страница шага в курсе](https://apolenkov.github.io/ai-pdlc-learning/guides/p2-git.html)
@@ -33,7 +33,7 @@
 2. Ревьюер спрашивает, что увидит пользователь, если строк больше. Коммит "Уточнить поведение сверх предела"
    заменяет черновой пункт итоговым.
 
-- В интерфейсе: **Compare** [`main...example/limit-rows`](https://github.com/apolenkov/git-markdown-intent/compare/main...example/limit-rows).
+- В интерфейсе: **Compare** [`main...example/limit-rows`](https://github.com/apolenkov/ai-pdlc-learning-git-markdown-intent/compare/main...example/limit-rows).
 - В терминале: `git fetch origin`, затем `git diff origin/main...origin/example/limit-rows -- intent.md`.
 
 В списке коммитов сравнения бывают merge-коммиты сопровождающего. В изменениях файлов их не видно.

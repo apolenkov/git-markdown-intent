@@ -7,4 +7,4 @@
 До исправления не публикуйте подробности. Удалите секреты и личные данные
 из примеров, которые прикладываете к сообщению.
 
-[report]: https://github.com/apolenkov/git-markdown-intent/security/advisories/new
+[report]: https://github.com/apolenkov/ai-pdlc-learning-git-markdown-intent/security/advisories/new
